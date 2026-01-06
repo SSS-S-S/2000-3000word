@@ -1,0 +1,1396 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Professional Vocab - Persistent Mode</title>
+    <style>
+        :root {
+            --bg-color: #f5f5f5;
+            --text-main: #333333;
+            --text-muted: #777777;
+            --border-color: #dddddd;
+            --glass-bg: rgba(255, 255, 255, 0.9);
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: #eeeeee;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: var(--text-main);
+        }
+
+        .app-container {
+            background: var(--glass-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            width: 900px;
+            height: 600px;
+            display: flex;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+            overflow: hidden;
+        }
+
+        /* 左側主練習區 */
+        .main-panel {
+            flex: 1.5;
+            padding: 40px;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid var(--border-color);
+        }
+
+        .nav-tabs {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .tab {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            cursor: pointer;
+            padding-bottom: 5px;
+            border-bottom: 2px solid transparent;
+        }
+
+        .tab.active {
+            color: var(--text-main);
+            border-bottom-color: var(--text-main);
+        }
+
+        .cycle-status {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            background: #f0f0f0;
+            padding: 5px 10px;
+            border-radius: 4px;
+            display: inline-block;
+            margin-bottom: 30px;
+        }
+
+        .question-box {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+
+        .pos { font-size: 0.8rem; color: var(--text-muted); letter-spacing: 1px; }
+        .chinese { font-size: 2.5rem; font-weight: 700; margin: 10px 0; }
+
+        input[type="text"] {
+            width: 70%;
+            background: transparent;
+            border: none;
+            border-bottom: 2px solid var(--border-color);
+            padding: 10px;
+            font-size: 1.6rem;
+            text-align: center;
+            outline: none;
+            transition: 0.3s;
+        }
+
+        input[type="text"]:focus { border-bottom-color: #333; }
+
+        .feedback {
+            margin-top: 25px;
+            text-align: left;
+            width: 100%;
+            display: none;
+            animation: fadeIn 0.3s ease;
+        }
+
+        /* 右側紀錄區 */
+        .side-panel {
+            flex: 1;
+            background: #fafafa;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .history-list {
+            flex-grow: 1;
+            overflow-y: auto;
+            font-size: 0.85rem;
+        }
+
+        .history-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid #eee;
+        }
+
+        .btn-main {
+            background: #333;
+            color: #fff;
+            border: none;
+            padding: 15px;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+
+        .btn-ghost {
+            background: transparent;
+            border: 1px solid #ccc;
+            padding: 5px 10px;
+            font-size: 0.75rem;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div class="main-panel">
+        <div class="nav-tabs">
+            <div class="tab active" id="tab-all" onclick="switchMode('all')">全單字循環</div>
+            <div class="tab" id="tab-note" onclick="switchMode('note')">收藏複習 (<span id="note-count">0</span>)</div>
+        </div>
+
+        <div id="cycle-display" class="cycle-status">載入中...</div>
+
+        <div class="question-box">
+            <div class="pos" id="q-pos">---</div>
+            <div class="chinese" id="q-chinese">Loading...</div>
+            <input type="text" id="user-input" placeholder="鍵入英文..." autocomplete="off">
+            
+            <div class="feedback" id="feedback-area">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <h2 id="ans-word" style="margin:0">Word</h2>
+                    <button class="btn-ghost" onclick="speak()">發音</button>
+                    <button class="btn-ghost" onclick="toggleNote()">收藏</button>
+                </div>
+                <p id="ans-example" style="font-style:italic; color:#666; font-size:0.9rem; margin-top:10px; border-left:3px solid #eee; padding-left:10px;"></p>
+            </div>
+        </div>
+
+        <button class="btn-main" id="action-btn" onclick="handleAction()">檢查答案 (Enter)</button>
+    </div>
+
+    <div class="side-panel">
+        <div style="font-weight:bold; font-size:0.9rem; margin-bottom:10px;">答題歷程</div>
+        <div class="history-list" id="history-list"></div>
+        <button class="btn-ghost" onclick="resetAll()" style="margin-top:10px; color: #999; border-color: #eee;">重置所有進度</button>
+    </div>
+</div>
+
+<script>
+    // 單字資料區 (由 file_content_fetcher 讀取之資料)
+    const vocabData = {
+        "A": [
+            {"word": "aboard", "pos": "adv./prep.", "translation": "在船/飛機/車上", "example": "The flight attendants welcomed everyone aboard."},
+            {"word": "acceptable", "pos": "adj.", "translation": "可接受的", "example": "The quality of the product is acceptable but not excellent."},
+            {"word": "accurate", "pos": "adj.", "translation": "準確的", "example": "It is important to provide accurate information in your report."},
+            {"word": "ache", "pos": "n./v.", "translation": "疼痛", "example": "After the long hike, his legs began to ache."},
+            {"word": "achieve", "pos": "v.", "translation": "達成/實現", "example": "You can achieve your goals if you work hard enough."},
+            {"word": "achievement", "pos": "n.", "translation": "成就", "example": "Winning the championship was a great achievement for the team."},
+            {"word": "additional", "pos": "adj.", "translation": "額外的", "example": "The hotel charges an additional fee for room service."},
+            {"word": "admire", "pos": "v.", "translation": "欽佩/欣賞", "example": "I really admire her courage to speak the truth."},
+            {"word": "advanced", "pos": "adj.", "translation": "先進的/高等的", "example": "This course is for students with advanced English skills."},
+            {"word": "advantage", "pos": "n.", "translation": "優點/優勢", "example": "Being bilingual is a huge advantage in the job market."},
+            {"word": "adventure", "pos": "n.", "translation": "冒險", "example": "They went on an adventure through the Amazon rainforest."},
+            {"word": "advertise", "pos": "v.", "translation": "打廣告", "example": "Many companies advertise their products on social media."},
+            {"word": "advertisement", "pos": "n.", "translation": "廣告", "example": "The advertisement on TV caught my attention."},
+            {"word": "advise", "pos": "v.", "translation": "建議", "example": "My doctor advised me to eat more vegetables."},
+            {"word": "adviser", "pos": "n.", "translation": "顧問", "example": "She works as a financial adviser for a big bank."},
+            {"word": "afford", "pos": "v.", "translation": "負擔得起", "example": "We can't afford to buy a new car this year."},
+            {"word": "afterward(s)", "pos": "adv.", "translation": "之後/後來", "example": "We went for dinner and had dessert afterward."},
+            {"word": "agriculture", "pos": "n.", "translation": "農業", "example": "Agriculture is the main industry in this region."},
+            {"word": "airline", "pos": "n.", "translation": "航空公司", "example": "Which airline are you flying with to Japan?"},
+            {"word": "alley", "pos": "n.", "translation": "小巷/弄", "example": "The small shop is hidden in a narrow alley."},
+            {"word": "almond", "pos": "n.", "translation": "杏仁", "example": "I like to add almonds to my salad for extra crunch."},
+            {"word": "alphabet", "pos": "n.", "translation": "字母表", "example": "Children learn the alphabet at a very young age."},
+            {"word": "amaze", "pos": "v.", "translation": "使驚訝", "example": "The magician's tricks never fail to amaze the audience."},
+            {"word": "amazement", "pos": "n.", "translation": "驚訝", "example": "She stared at the beautiful view in amazement."},
+            {"word": "ambassador", "pos": "n.", "translation": "大使", "example": "The ambassador represents his country in the United States."},
+            {"word": "ambition", "pos": "n.", "translation": "野心/抱負", "example": "Her ambition is to become a world-famous scientist."},
+            {"word": "ambulance", "pos": "n.", "translation": "救護車", "example": "The ambulance arrived within minutes of the accident."},
+            {"word": "angel", "pos": "n.", "translation": "天使", "example": "She has the voice of an angel."},
+            {"word": "announce", "pos": "v.", "translation": "宣佈", "example": "The company announced plans to open a new branch."},
+            {"word": "announcement", "pos": "n.", "translation": "公告/聲明", "example": "We are waiting for the official announcement from the school."},
+            {"word": "anxious", "pos": "adj.", "translation": "焦慮的/掛念的", "example": "She felt anxious about her final exam results."},
+            {"word": "anyhow", "pos": "adv.", "translation": "無論如何", "example": "It might rain, but we are going on the picnic anyhow."},
+            {"word": "apart", "pos": "adv.", "translation": "分開地", "example": "The two houses are about five miles apart."},
+            {"word": "apologize", "pos": "v.", "translation": "道歉", "example": "He apologized for being late to the meeting."},
+            {"word": "appeal", "pos": "v./n.", "translation": "吸引/呼籲", "example": "The idea of camping doesn't appeal to me at all."},
+            {"word": "approve", "pos": "v.", "translation": "贊成/同意", "example": "My parents didn't approve of my decision to quit my job."},
+            {"word": "apron", "pos": "n.", "translation": "圍裙", "example": "He put on an apron before he started cooking."},
+            {"word": "armed", "pos": "adj.", "translation": "武裝的", "example": "The bank was robbed by an armed man."},
+            {"word": "arrest", "pos": "v./n.", "translation": "逮捕", "example": "The police arrested the suspect last night."},
+            {"word": "ash", "pos": "n.", "translation": "灰燼", "example": "The volcano erupted, covering the city in ash."},
+            {"word": "aside", "pos": "adv.", "translation": "在旁邊", "example": "He moved the boxes aside to make more room."},
+            {"word": "assist", "pos": "v.", "translation": "協助", "example": "She was asked to assist with the event planning."},
+            {"word": "assistant", "pos": "n.", "translation": "助理", "example": "The manager's assistant handles all the paperwork."},
+            {"word": "assume", "pos": "v.", "translation": "假設/假定", "example": "Don't assume that he will agree with everything you say."},
+            {"word": "athlete", "pos": "n.", "translation": "運動員", "example": "She is a professional athlete who trains every day."},
+            {"word": "attitude", "pos": "n.", "translation": "態度", "example": "A positive attitude is key to overcoming challenges."},
+            {"word": "attract", "pos": "v.", "translation": "吸引", "example": "The bright flowers attract many bees and butterflies."},
+            {"word": "attractive", "pos": "adj.", "translation": "有吸引力的", "example": "The new shopping mall is very attractive to tourists."},
+            {"word": "audience", "pos": "n.", "translation": "觀眾/聽眾", "example": "The audience clapped loudly at the end of the show."},
+            {"word": "automatic", "pos": "adj.", "translation": "自動的", "example": "The sliding doors are automatic and open as you approach."},
+            {"word": "automobile", "pos": "n.", "translation": "汽車", "example": "The museum has a collection of vintage automobiles."},
+            {"word": "avenue", "pos": "n.", "translation": "大道", "example": "Fifth Avenue is one of the most famous streets in New York City."},
+            {"word": "awake", "pos": "adj.", "translation": "醒著的", "example": "I was still awake at 2 AM last night."},
+            {"word": "awaken", "pos": "v.", "translation": "喚醒", "example": "The sound of birds singing awakened me this morning."},
+            {"word": "award", "pos": "n./v.", "translation": "獎項/頒獎", "example": "He won an award for his outstanding research."},
+            {"word": "aware", "pos": "adj.", "translation": "意識到的/知道的", "example": "Are you aware of the new safety regulations?"},
+            {"word": "awful", "pos": "adj.", "translation": "糟糕的", "example": "The weather was awful during our vacation."},
+            {"word": "awkward", "pos": "adj.", "translation": "尷尬的/笨拙的", "example": "There was an awkward silence after he told the joke."}
+        ],
+        "B": [
+            {"word": "background", "pos": "n.", "translation": "背景", "example": "The photo shows a mountain in the background."},
+            {"word": "bacon", "pos": "n.", "translation": "培根", "example": "I love the smell of frying bacon in the morning."},
+            {"word": "bacteria", "pos": "n.", "translation": "細菌", "example": "Not all bacteria are harmful to the human body."},
+            {"word": "badly", "pos": "adv.", "translation": "糟糕地/非常地", "example": "The team played badly and lost the game."},
+            {"word": "baggage", "pos": "n.", "translation": "行李", "example": "You can check your baggage at the airport counter."},
+            {"word": "bait", "pos": "n./v.", "translation": "餌", "example": "The fisherman used a small worm as bait."},
+            {"word": "bamboo", "pos": "n.", "translation": "竹子", "example": "Pandas mainly eat bamboo leaves and shoots."},
+            {"word": "bang", "pos": "n./v.", "translation": "砰的一聲", "example": "The door shut with a loud bang."},
+            {"word": "banker", "pos": "n.", "translation": "銀行家", "example": "The banker helped the couple apply for a loan."},
+            {"word": "bare", "pos": "adj.", "translation": "赤裸的/僅有的", "example": "He walked across the beach with bare feet."},
+            {"word": "barely", "pos": "adv.", "translation": "幾乎不/勉強", "example": "We barely had enough time to catch the train."},
+            {"word": "barn", "pos": "n.", "translation": "穀倉", "example": "The farmer keeps his tractor in the barn."},
+            {"word": "barrel", "pos": "n.", "translation": "桶", "example": "The wine is stored in oak barrels for several years."},
+            {"word": "basement", "pos": "n.", "translation": "地下室", "example": "We store our old clothes in the basement."},
+            {"word": "bay", "pos": "n.", "translation": "海灣", "example": "The boat sailed into the calm waters of the bay."},
+            {"word": "bead", "pos": "n.", "translation": "珠子", "example": "She is making a necklace out of colorful beads."},
+            {"word": "beam", "pos": "n.", "translation": "光線/樑", "example": "A beam of sunlight shone through the window."},
+            {"word": "beast", "pos": "n.", "translation": "野獸", "example": "The lion is often called the king of beasts."},
+            {"word": "beetle", "pos": "n.", "translation": "甲蟲", "example": "I saw a shiny green beetle in the garden."},
+            {"word": "beneath", "pos": "prep.", "translation": "在...之下", "example": "The treasure was buried deep beneath the ground."},
+            {"word": "benefit", "pos": "n./v.", "translation": "好處/對...有益", "example": "Exercise has many health benefits."},
+            {"word": "berry", "pos": "n.", "translation": "莓果", "example": "The forest is full of wild berries in the summer."},
+            {"word": "besides", "pos": "adv./prep.", "translation": "此外/除了...之外", "example": "Besides English, she can also speak French."},
+            {"word": "bet", "pos": "v./n.", "translation": "打賭", "example": "I bet you can't finish that whole pizza by yourself."},
+            {"word": "bind", "pos": "v.", "translation": "捆綁/連結", "example": "The contract binds both parties to the agreement."},
+            {"word": "bitter", "pos": "adj.", "translation": "苦的/痛苦的", "example": "Dark chocolate can have a slightly bitter taste."},
+            {"word": "bleed", "pos": "v.", "translation": "流血", "example": "Your finger is bleeding; let me get a bandage."},
+            {"word": "bless", "pos": "v.", "translation": "祝福", "example": "God bless you for your kindness."},
+            {"word": "bloody", "pos": "adj.", "translation": "血腥的", "example": "It was a bloody battle with many casualties."},
+            {"word": "blouse", "pos": "n.", "translation": "女襯衫", "example": "She wore a white silk blouse to the party."},
+            {"word": "bold", "pos": "adj.", "translation": "大膽的", "example": "It was a bold move to start her own business."},
+            {"word": "bomb", "pos": "n./v.", "translation": "炸彈", "example": "The building was destroyed by a bomb."},
+            {"word": "bookcase", "pos": "n.", "translation": "書架", "example": "I need a larger bookcase for all my novels."},
+            {"word": "boot", "pos": "n.", "translation": "靴子", "example": "Make sure to wear warm boots in the snow."},
+            {"word": "bore", "pos": "v.", "translation": "使厭煩", "example": "The long speech began to bore the audience."},
+            {"word": "bowling", "pos": "n.", "translation": "保齡球", "example": "We went bowling with our friends last Friday."},
+            {"word": "brake", "pos": "n./v.", "translation": "煞車", "example": "He slammed on the brakes to avoid the dog."},
+            {"word": "brass", "pos": "n.", "translation": "黃銅", "example": "The door handles are made of polished brass."},
+            {"word": "bravery", "pos": "n.", "translation": "勇敢", "example": "The firefighter was awarded for his bravery."},
+            {"word": "breast", "pos": "n.", "translation": "胸部", "example": "The baby was held close to its mother's breast."},
+            {"word": "breath", "pos": "n.", "translation": "呼吸(氣)", "example": "Take a deep breath and try to relax."},
+            {"word": "breathe", "pos": "v.", "translation": "呼吸", "example": "It feels good to breathe the fresh mountain air."},
+            {"word": "breeze", "pos": "n.", "translation": "微風", "example": "A cool breeze blew from the ocean."},
+            {"word": "brick", "pos": "n.", "translation": "磚塊", "example": "The house is built of red bricks."},
+            {"word": "bride", "pos": "n.", "translation": "新娘", "example": "The bride looked beautiful in her white dress."},
+            {"word": "broadcast", "pos": "v./n.", "translation": "廣播/播送", "example": "The news is broadcast live every evening at six."},
+            {"word": "brunch", "pos": "n.", "translation": "早午餐", "example": "Let's meet for brunch on Sunday morning."},
+            {"word": "bubble", "pos": "n.", "translation": "氣泡", "example": "The children were blowing bubbles in the park."},
+            {"word": "bucket", "pos": "n.", "translation": "水桶", "example": "He filled the bucket with water to wash the car."},
+            {"word": "bud", "pos": "n.", "translation": "花蕾", "example": "The rose buds are just starting to open."},
+            {"word": "budget", "pos": "n./v.", "translation": "預算", "example": "We need to stick to our budget this month."},
+            {"word": "buffalo", "pos": "n.", "translation": "水牛/野牛", "example": "Large herds of buffalo once roamed the plains."},
+            {"word": "buffet", "pos": "n.", "translation": "自助餐", "example": "The hotel offers a delicious breakfast buffet."},
+            {"word": "bulb", "pos": "n.", "translation": "燈泡/球莖", "example": "I need to change the light bulb in the kitchen."},
+            {"word": "bull", "pos": "n.", "translation": "公牛", "example": "The bull was angry and began to charge."},
+            {"word": "bullet", "pos": "n.", "translation": "子彈", "example": "The detective found a bullet on the floor."},
+            {"word": "bump", "pos": "v./n.", "translation": "碰撞/腫塊", "example": "I accidentally bumped into the table."},
+            {"word": "bunch", "pos": "n.", "translation": "串/束", "example": "He bought a bunch of bananas from the store."},
+            {"word": "bundle", "pos": "n.", "translation": "捆/包", "example": "She carried a bundle of old newspapers."},
+            {"word": "bury", "pos": "v.", "translation": "埋葬/埋藏", "example": "The pirates buried their treasure on the island."},
+            {"word": "bush", "pos": "n.", "translation": "灌木", "example": "The rabbit hid behind a thick bush."},
+            {"word": "buzz", "pos": "n./v.", "translation": "嗡嗡聲", "example": "I can hear the buzz of bees in the garden."}
+        ],
+        "C": [
+            {"word": "cabin", "pos": "n.", "translation": "小屋/機艙", "example": "They stayed in a log cabin in the mountains."},
+            {"word": "cable", "pos": "n.", "translation": "電纜/有線電視", "example": "We just got cable installed at our house."},
+            {"word": "cafeteria", "pos": "n.", "translation": "自助餐廳", "example": "The students eat lunch in the school cafeteria."},
+            {"word": "campus", "pos": "n.", "translation": "校園", "example": "The university campus is very beautiful in the fall."},
+            {"word": "canyon", "pos": "n.", "translation": "峽谷", "example": "The Grand Canyon is a famous tourist attraction."},
+            {"word": "capable", "pos": "adj.", "translation": "有能力的", "example": "He is a very capable leader who gets things done."},
+            {"word": "capture", "pos": "v.", "translation": "捕捉/捕獲", "example": "The police finally captured the criminal."},
+            {"word": "career", "pos": "n.", "translation": "職業生涯", "example": "She wants to pursue a career in medicine."},
+            {"word": "carpenter", "pos": "n.", "translation": "木工", "example": "The carpenter built a custom bookshelf for us."},
+            {"word": "carpet", "pos": "n.", "translation": "地毯", "example": "The red carpet was rolled out for the guests."},
+            {"word": "carriage", "pos": "n.", "translation": "馬車/車廂", "example": "The royal couple rode in a horse-drawn carriage."},
+            {"word": "cart", "pos": "n.", "translation": "手推車", "example": "He pushed the shopping cart through the supermarket."},
+            {"word": "cast", "pos": "n./v.", "translation": "演員陣容/投擲", "example": "The play has a very talented cast of actors."},
+            {"word": "casual", "pos": "adj.", "translation": "隨意的/非正式的", "example": "The dress code for the party is casual."},
+            {"word": "cattle", "pos": "n.", "translation": "牛群", "example": "The farmer raises cattle for beef."},
+            {"word": "cave", "pos": "n.", "translation": "洞穴", "example": "We explored a deep cave during our hike."},
+            {"word": "champion", "pos": "n.", "translation": "冠軍", "example": "She is the world champion in swimming."},
+            {"word": "charm", "pos": "n./v.", "translation": "魅力/吸引", "example": "The small town has a lot of old-world charm."},
+            {"word": "chat", "pos": "v./n.", "translation": "聊天", "example": "I had a long chat with my friend on the phone."},
+            {"word": "cheek", "pos": "n.", "translation": "臉頰", "example": "Her cheeks turned red when she was embarrassed."},
+            {"word": "cheerful", "pos": "adj.", "translation": "愉快的", "example": "He always has a cheerful smile on his face."},
+            {"word": "cherry", "pos": "n.", "translation": "櫻桃", "example": "I love the taste of fresh sweet cherries."},
+            {"word": "chest", "pos": "n.", "translation": "胸膛/大箱子", "example": "He felt a sharp pain in his chest."},
+            {"word": "chill", "pos": "n./v.", "translation": "寒意/冷卻", "example": "There is a slight chill in the air today."},
+            {"word": "chilly", "pos": "adj.", "translation": "寒冷的", "example": "It's a bit chilly outside; you should wear a jacket."},
+            {"word": "chimney", "pos": "n.", "translation": "煙囪", "example": "Smoke was rising from the chimney of the house."},
+            {"word": "chin", "pos": "n.", "translation": "下巴", "example": "He rested his chin on his hand while thinking."},
+            {"word": "chip", "pos": "n.", "translation": "碎片/洋芋片/晶片", "example": "I ate a whole bag of potato chips."},
+            {"word": "chop", "pos": "v.", "translation": "砍/切", "example": "Please help me chop the vegetables for the soup."},
+            {"word": "cigarette", "pos": "n.", "translation": "香菸", "example": "Smoking cigarettes is bad for your health."},
+            {"word": "cinema", "pos": "n.", "translation": "電影院", "example": "We went to the cinema to see the latest blockbuster."},
+            {"word": "circus", "pos": "n.", "translation": "馬戲團", "example": "The children were excited to go to the circus."},
+            {"word": "citizen", "pos": "n.", "translation": "公民", "example": "Every citizen has the right to vote."},
+            {"word": "civil", "pos": "adj.", "translation": "國內的/公民的/禮貌的", "example": "The country was torn apart by a civil war."},
+            {"word": "clay", "pos": "n.", "translation": "黏土", "example": "The artist used clay to make a beautiful vase."},
+            {"word": "cleaner", "pos": "n.", "translation": "清潔工/清潔劑", "example": "The window cleaner did a great job."},
+            {"word": "client", "pos": "n.", "translation": "客戶", "example": "The lawyer is meeting with a new client this afternoon."},
+            {"word": "clinic", "pos": "n.", "translation": "診所", "example": "He went to the dental clinic for a check-up."},
+            {"word": "clip", "pos": "n./v.", "translation": "夾子/迴紋針/剪輯", "example": "Use a paper clip to keep these documents together."},
+            {"word": "closet", "pos": "n.", "translation": "衣櫥", "example": "She has a lot of dresses in her closet."},
+            {"word": "clothe", "pos": "v.", "translation": "給...穿衣", "example": "It costs a lot to feed and clothe a large family."},
+            {"word": "clown", "pos": "n.", "translation": "小丑", "example": "The clown made the children laugh with his tricks."},
+            {"word": "clue", "pos": "n.", "translation": "線索", "example": "The police are looking for clues to solve the mystery."},
+            {"word": "coach", "pos": "n.", "translation": "教練/大客車", "example": "The football coach gave the team a pep talk."},
+            {"word": "cock", "pos": "n.", "translation": "公雞", "example": "The cock crows at dawn every morning."},
+            {"word": "cocktail", "pos": "n.", "translation": "雞尾酒", "example": "They enjoyed cocktails at the rooftop bar."},
+            {"word": "coconut", "pos": "n.", "translation": "椰子", "example": "Coconut milk is often used in Thai cooking."},
+            {"word": "collar", "pos": "n.", "translation": "衣領/項圈", "example": "The dog's name is written on its collar."},
+            {"word": "collection", "pos": "n.", "translation": "收藏/收集", "example": "He has an impressive collection of rare stamps."},
+            {"word": "colony", "pos": "n.", "translation": "殖民地", "example": "The island was once a British colony."},
+            {"word": "colorful", "pos": "adj.", "translation": "豐富多彩的", "example": "The painting is very bright and colorful."},
+            {"word": "column", "pos": "n.", "translation": "圓柱/專欄", "example": "The roof is supported by stone columns."},
+            {"word": "comfort", "pos": "n./v.", "translation": "舒適/安慰", "example": "She sought comfort from her friends after the breakup."},
+            {"word": "comma", "pos": "n.", "translation": "逗號", "example": "You need to put a comma after the first word."},
+            {"word": "committee", "pos": "n.", "translation": "委員會", "example": "The committee will make a decision next week."},
+            {"word": "communicate", "pos": "v.", "translation": "溝通", "example": "It is important to communicate clearly with your team."},
+            {"word": "comparison", "pos": "n.", "translation": "比較", "example": "There is no comparison between the two products; one is much better."},
+            {"word": "compete", "pos": "v.", "translation": "競爭", "example": "Athletes from all over the world compete in the Olympics."},
+            {"word": "complain", "pos": "v.", "translation": "抱怨", "example": "Customers have complained about the poor service."},
+            {"word": "complaint", "pos": "n.", "translation": "抱怨/投訴", "example": "We received several complaints about the noise."},
+            {"word": "concert", "pos": "n.", "translation": "音樂會", "example": "I'm going to a rock concert this weekend."},
+            {"word": "conclusion", "pos": "n.", "translation": "結論", "example": "The researchers reached a surprising conclusion."},
+            {"word": "cone", "pos": "n.", "translation": "圓錐體/甜筒", "example": "I'd like a double scoop of vanilla in a waffle cone."},
+            {"word": "confirm", "pos": "v.", "translation": "確認", "example": "Please call the airline to confirm your flight."},
+            {"word": "confuse", "pos": "v.", "translation": "使困惑", "example": "The complicated instructions confused me."},
+            {"word": "connect", "pos": "v.", "translation": "連接", "example": "You can connect your laptop to the printer via Wi-Fi."},
+            {"word": "conscious", "pos": "adj.", "translation": "有意識的/清醒的", "example": "He became conscious again several hours after the accident."},
+            {"word": "considerable", "pos": "adj.", "translation": "相當大的/相當多的", "example": "The project required a considerable amount of time and effort."},
+            {"word": "constant", "pos": "adj.", "translation": "不斷的/持續的", "example": "She is in constant contact with her family."},
+            {"word": "continent", "pos": "n.", "translation": "大陸/洲", "example": "Africa is the second largest continent in the world."},
+            {"word": "controller", "pos": "n.", "translation": "控制器/管理者", "example": "He used a game controller to play the video game."},
+            {"word": "cooker", "pos": "n.", "translation": "炊具/爐灶", "example": "The new electric cooker is very efficient."},
+            {"word": "cotton", "pos": "n.", "translation": "棉花", "example": "This shirt is made of 100% cotton."},
+            {"word": "cough", "pos": "v./n.", "translation": "咳嗽", "example": "The smoke made me cough uncontrollably."},
+            {"word": "countable", "pos": "adj.", "translation": "可數的", "example": "Words like 'apple' and 'car' are countable nouns."},
+            {"word": "crab", "pos": "n.", "translation": "螃蟹", "example": "We caught several crabs at the beach."},
+            {"word": "cradle", "pos": "n.", "translation": "搖籃", "example": "The mother rocked the baby in the cradle."},
+            {"word": "crane", "pos": "n.", "translation": "起重機/鶴", "example": "A large crane was used to lift the heavy steel beams."},
+            {"word": "crash", "pos": "v./n.", "translation": "碰撞/墜毀", "example": "The car was badly damaged in the crash."},
+            {"word": "crawl", "pos": "v.", "translation": "爬行", "example": "The baby is just starting to crawl."},
+            {"word": "creative", "pos": "adj.", "translation": "有創造力的", "example": "She is a very creative person who loves to paint."},
+            {"word": "creator", "pos": "n.", "translation": "創造者", "example": "Who is the creator of this famous comic book series?"},
+            {"word": "creature", "pos": "n.", "translation": "生物", "example": "The deep sea is full of strange creatures."},
+            {"word": "credit", "pos": "n.", "translation": "信用/學分", "example": "Do you accept credit cards here?"},
+            {"word": "crew", "pos": "n.", "translation": "全體工作人員", "example": "The ship's crew worked hard to keep everyone safe."},
+            {"word": "cricket", "pos": "n.", "translation": "蟋蟀/板球", "example": "I can hear the chirping of crickets outside."},
+            {"word": "criminal", "pos": "n./adj.", "translation": "罪犯/刑事的", "example": "The criminal was sentenced to ten years in prison."},
+            {"word": "crispy", "pos": "adj.", "translation": "酥脆的", "example": "I love the crispy skin on roast chicken."},
+            {"word": "crop", "pos": "n.", "translation": "農作物", "example": "The farmers are harvesting their crops this week."},
+            {"word": "crown", "pos": "n.", "translation": "皇冠", "example": "The queen wore a golden crown covered in jewels."},
+            {"word": "cruel", "pos": "adj.", "translation": "殘忍的", "example": "It is cruel to treat animals that way."},
+            {"word": "cupboard", "pos": "n.", "translation": "食櫥/碗櫃", "example": "The glasses are in the cupboard above the sink."}
+        ],
+        "D": [
+            {"word": "dairy", "pos": "n./adj.", "translation": "乳製品/乳製的", "example": "She can't eat dairy products because she is lactose intolerant."},
+            {"word": "dam", "pos": "n.", "translation": "水壩", "example": "The dam provides electricity for the entire city."},
+            {"word": "dare", "pos": "v.", "translation": "敢/膽敢", "example": "I didn't dare to tell him the truth."},
+            {"word": "darling", "pos": "n./adj.", "translation": "親愛的", "example": "Happy birthday, my darling!"},
+            {"word": "dash", "pos": "v./n.", "translation": "猛衝/破折號", "example": "He made a dash for the bus but missed it."},
+            {"word": "database", "pos": "n.", "translation": "資料庫", "example": "All the customer information is stored in our database."},
+            {"word": "dawn", "pos": "n.", "translation": "黎明", "example": "The sky turned pink at dawn."},
+            {"word": "dealer", "pos": "n.", "translation": "業者/商人", "example": "The car dealer gave us a good price on the SUV."},
+            {"word": "decade", "pos": "n.", "translation": "十年", "example": "The world has changed a lot over the last decade."},
+            {"word": "deck", "pos": "n.", "translation": "甲板", "example": "We sat on the deck of the ship and watched the sunset."},
+            {"word": "decorate", "pos": "v.", "translation": "裝飾", "example": "We decorated the Christmas tree with lights and ornaments."},
+            {"word": "decrease", "pos": "v./n.", "translation": "減少", "example": "The number of smokers has decreased significantly."},
+            {"word": "deed", "pos": "n.", "translation": "行為/契據", "example": "He did a good deed by helping the old lady cross the street."},
+            {"word": "deepen", "pos": "v.", "translation": "加深", "example": "The experience helped to deepen their friendship."},
+            {"word": "definition", "pos": "n.", "translation": "定義", "example": "What is the definition of this word?"},
+            {"word": "democracy", "pos": "n.", "translation": "民主", "example": "The country is moving towards a more stable democracy."},
+            {"word": "democratic", "pos": "adj.", "translation": "民主的", "example": "All members have a right to vote in the democratic process."},
+            {"word": "deposit", "pos": "v./n.", "translation": "存款/押金", "example": "You need to pay a deposit of $200 for the apartment."},
+            {"word": "designer", "pos": "n.", "translation": "設計師", "example": "She is a famous fashion designer in Paris."},
+            {"word": "desirable", "pos": "adj.", "translation": "理想的/值得擁有的", "example": "The house is in a very desirable location."},
+            {"word": "desire", "pos": "n./v.", "translation": "渴望/慾望", "example": "He has a strong desire to travel the world."},
+            {"word": "dessert", "pos": "n.", "translation": "甜點", "example": "What would you like for dessert?"},
+            {"word": "destroy", "pos": "v.", "translation": "破壞/毀滅", "example": "The forest was destroyed by the fire."},
+            {"word": "detect", "pos": "v.", "translation": "察覺/偵測", "example": "The smoke alarm detected a small fire in the kitchen."},
+            {"word": "determine", "pos": "v.", "translation": "決定/確定", "example": "The test will determine your final grade."},
+            {"word": "devil", "pos": "n.", "translation": "惡魔", "example": "In stories, the devil is often depicted as an evil figure."},
+            {"word": "dim", "pos": "adj.", "translation": "昏暗的", "example": "The light in the room was too dim to read by."},
+            {"word": "dime", "pos": "n.", "translation": "一角硬幣", "example": "A dime is worth ten cents in US currency."},
+            {"word": "dine", "pos": "v.", "translation": "進餐", "example": "We dined at a fancy restaurant for our anniversary."},
+            {"word": "dinosaur", "pos": "n.", "translation": "恐龍", "example": "Dinosaurs lived on Earth millions of years ago."},
+            {"word": "dip", "pos": "v.", "translation": "沾/浸", "example": "I like to dip my fries in ketchup."},
+            {"word": "dirt", "pos": "n.", "translation": "污垢/泥土", "example": "He washed the dirt off his hands."},
+            {"word": "discount", "pos": "n./v.", "translation": "折扣", "example": "Students get a 10% discount at this bookstore."},
+            {"word": "dishonest", "pos": "adj.", "translation": "不誠實的", "example": "It was dishonest of him to lie about his age."},
+            {"word": "disk", "pos": "n.", "translation": "磁碟/圓盤", "example": "The computer data is stored on the hard disk."},
+            {"word": "dislike", "pos": "v./n.", "translation": "不喜歡", "example": "I really dislike eating onions."},
+            {"word": "ditch", "pos": "n./v.", "translation": "溝渠", "example": "The car skidded off the road and into a ditch."},
+            {"word": "dive", "pos": "v./n.", "translation": "跳水/潛水", "example": "He dived into the swimming pool."},
+            {"word": "dizzy", "pos": "adj.", "translation": "頭暈的", "example": "The roller coaster ride made me feel dizzy."},
+            {"word": "dock", "pos": "n./v.", "translation": "碼頭", "example": "The ship docked at the harbor early this morning."},
+            {"word": "dolphin", "pos": "n.", "translation": "海豚", "example": "Dolphins are known for their intelligence and friendliness."},
+            {"word": "donkey", "pos": "n.", "translation": "驢子", "example": "The donkey carried the heavy bags up the hill."},
+            {"word": "dose", "pos": "n.", "translation": "劑量", "example": "The doctor prescribed a low dose of medicine."},
+            {"word": "doubtful", "pos": "adj.", "translation": "懷疑的", "example": "It is doubtful whether the team will win the game."},
+            {"word": "doughnut", "pos": "n.", "translation": "甜甜圈", "example": "I had a chocolate-covered doughnut for breakfast."},
+            {"word": "downtown", "pos": "n./adv.", "translation": "市中心", "example": "We took the subway to go downtown."},
+            {"word": "drag", "pos": "v.", "translation": "拖/拉", "example": "He dragged the heavy suitcase across the room."},
+            {"word": "dragonfly", "pos": "n.", "translation": "蜻蜓", "example": "A colorful dragonfly landed on the leaf."},
+            {"word": "drain", "pos": "v./n.", "translation": "排水/排乾", "example": "The water in the sink takes a long time to drain."},
+            {"word": "dramatic", "pos": "adj.", "translation": "戲劇性的", "example": "The movie has a very dramatic ending."},
+            {"word": "drip", "pos": "v./n.", "translation": "滴下", "example": "The faucet is leaking and won't stop dripping."},
+            {"word": "drown", "pos": "v.", "translation": "淹死/溺水", "example": "He nearly drowned while swimming in the river."},
+            {"word": "drugstore", "pos": "n.", "translation": "藥妝店", "example": "I need to go to the drugstore to buy some aspirin."},
+            {"word": "drunk", "pos": "adj.", "translation": "醉的", "example": "It is dangerous and illegal to drive while drunk."},
+            {"word": "dumb", "pos": "adj.", "translation": "啞的/愚蠢的", "example": "That was a really dumb mistake to make."},
+            {"word": "dump", "pos": "v./n.", "translation": "傾倒/垃圾場", "example": "They dumped all their old furniture in the garden."},
+            {"word": "dumpling", "pos": "n.", "translation": "餃子", "example": "Steamed dumplings are a popular dish in China."},
+            {"word": "dust", "pos": "n./v.", "translation": "灰塵", "example": "The old books were covered in dust."}
+        ],
+        "E": [
+            {"word": "eager", "pos": "adj.", "translation": "渴望的", "example": "The students are eager to learn new things."},
+            {"word": "echo", "pos": "n./v.", "translation": "回聲", "example": "I heard the echo of my voice in the empty cave."},
+            {"word": "edit", "pos": "v.", "translation": "編輯", "example": "He spent all night editing his latest video."},
+            {"word": "editor", "pos": "n.", "translation": "編輯(人)", "example": "The editor corrected the mistakes in the article."},
+            {"word": "educate", "pos": "v.", "translation": "教育", "example": "It is important to educate children about the environment."},
+            {"word": "educational", "pos": "adj.", "translation": "教育的", "example": "The museum offers many educational programs for families."},
+            {"word": "efficient", "pos": "adj.", "translation": "有效率的", "example": "The new heating system is much more efficient."},
+            {"word": "elbow", "pos": "n.", "translation": "手肘", "example": "He hurt his elbow when he fell off his bike."},
+            {"word": "elderly", "pos": "adj.", "translation": "年長的", "example": "We should always show respect to the elderly."},
+            {"word": "elect", "pos": "v.", "translation": "選舉", "example": "The citizens will elect a new president next month."},
+            {"word": "election", "pos": "n.", "translation": "選舉", "example": "The results of the election were very close."},
+            {"word": "electricity", "pos": "n.", "translation": "電", "example": "The storm caused a power cut, and we had no electricity."},
+            {"word": "electronic", "pos": "adj.", "translation": "電子的", "example": "He likes to collect electronic gadgets."},
+            {"word": "element", "pos": "n.", "translation": "元素/要素", "example": "Hard work is a key element of success."},
+            {"word": "elevator", "pos": "n.", "translation": "電梯", "example": "We took the elevator to the tenth floor."},
+            {"word": "emergency", "pos": "n.", "translation": "緊急情況", "example": "In case of emergency, call 911."},
+            {"word": "emotional", "pos": "adj.", "translation": "情緒化的/情感的", "example": "The movie was very emotional and made me cry."},
+            {"word": "emperor", "pos": "n.", "translation": "皇帝", "example": "The Forbidden City was the home of China's emperors."},
+            {"word": "enable", "pos": "v.", "translation": "使能夠", "example": "New technology enables us to work from anywhere."},
+            {"word": "energetic", "pos": "adj.", "translation": "精力充沛的", "example": "She is a very energetic person who loves sports."},
+            {"word": "engage", "pos": "v.", "translation": "參與/使訂婚", "example": "The two companies are engaged in a legal battle."},
+            {"word": "engagement", "pos": "n.", "translation": "訂婚/約定", "example": "They announced their engagement to their family."},
+            {"word": "enjoyable", "pos": "adj.", "translation": "令人愉快的", "example": "We had a very enjoyable evening at the theater."},
+            {"word": "entry", "pos": "n.", "translation": "進入/入口/參賽作品", "example": "Entry to the museum is free on Sundays."},
+            {"word": "envy", "pos": "v./n.", "translation": "羨慕/嫉妒", "example": "I envy his ability to stay calm under pressure."},
+            {"word": "erase", "pos": "v.", "translation": "擦除", "example": "I used an eraser to erase the mistake I made."},
+            {"word": "excellence", "pos": "n.", "translation": "卓越", "example": "The school is known for its academic excellence."},
+            {"word": "exchange", "pos": "v./n.", "translation": "交換/交流", "example": "We exchanged gifts on Christmas morning."},
+            {"word": "exhibition", "pos": "n.", "translation": "展覽", "example": "There is a new art exhibition at the local gallery."},
+            {"word": "expectation", "pos": "n.", "translation": "期待", "example": "The movie didn't live up to my expectations."},
+            {"word": "experiment", "pos": "n./v.", "translation": "實驗", "example": "The scientist conducted an experiment in the lab."},
+            {"word": "explode", "pos": "v.", "translation": "爆炸", "example": "The bomb exploded, destroying the building."},
+            {"word": "explore", "pos": "v.", "translation": "探索", "example": "We spent the weekend exploring the old city."},
+            {"word": "export", "pos": "v./n.", "translation": "出口", "example": "The country exports a lot of coffee to Europe."},
+            {"word": "expressive", "pos": "adj.", "translation": "表達豐富的/表現的", "example": "She has very expressive eyes."},
+            {"word": "extreme", "pos": "adj.", "translation": "極端的", "example": "The region is known for its extreme weather conditions."}
+        ],
+        "F": [
+            {"word": "fade", "pos": "v.", "translation": "褪色", "example": "The colors of the curtains have faded in the sun."},
+            {"word": "faint", "pos": "v./adj.", "translation": "暈倒/微弱的", "example": "She felt faint from the heat."},
+            {"word": "fairly", "pos": "adv.", "translation": "相當地/公平地", "example": "The test was fairly difficult, but I think I passed."},
+            {"word": "fairy", "pos": "n.", "translation": "仙女/小精靈", "example": "The children love stories about fairies and magic."},
+            {"word": "faith", "pos": "n.", "translation": "信仰/信心", "example": "She has deep faith in her religion."},
+            {"word": "fake", "pos": "adj./n./v.", "translation": "假的/偽造", "example": "He was wearing a fake mustache."},
+            {"word": "familiar", "pos": "adj.", "translation": "熟悉的", "example": "Your face looks very familiar to me."},
+            {"word": "fancy", "pos": "adj./v.", "translation": "華麗的/想像/喜歡", "example": "They stayed at a very fancy hotel in London."},
+            {"word": "fare", "pos": "n.", "translation": "票價", "example": "The bus fare has increased again."},
+            {"word": "farther", "pos": "adj./adv.", "translation": "更遠的", "example": "The post office is farther than I thought."},
+            {"word": "fashionable", "pos": "adj.", "translation": "流行的", "example": "She always wears fashionable clothes."},
+            {"word": "faucet", "pos": "n.", "translation": "水龍頭", "example": "Don't forget to turn off the faucet."},
+            {"word": "fearful", "pos": "adj.", "translation": "恐懼的/可怕的", "example": "She was fearful of what might happen next."},
+            {"word": "feather", "pos": "n.", "translation": "羽毛", "example": "The pillow is filled with soft feathers."},
+            {"word": "fence", "pos": "n.", "translation": "籬笆", "example": "The neighbors put up a wooden fence between our houses."},
+            {"word": "fighter", "pos": "n.", "translation": "戰士", "example": "He is a brave fighter who never gives up."},
+            {"word": "firework", "pos": "n.", "translation": "煙火", "example": "The firework display on New Year's Eve was amazing."},
+            {"word": "fist", "pos": "n.", "translation": "拳頭", "example": "He slammed his fist on the table in anger."},
+            {"word": "flame", "pos": "n.", "translation": "火焰", "example": "The candle flame flickered in the breeze."},
+            {"word": "flash", "pos": "n./v.", "translation": "閃光", "example": "There was a sudden flash of lightning."},
+            {"word": "flashlight", "pos": "n.", "translation": "手電筒", "example": "We used a flashlight to find our way in the dark."},
+            {"word": "flavor", "pos": "n.", "translation": "味道/口味", "example": "What is your favorite flavor of ice cream?"},
+            {"word": "flesh", "pos": "n.", "translation": "肉/肉體", "example": "The fruit has sweet, juicy flesh."},
+            {"word": "float", "pos": "v.", "translation": "漂浮", "example": "Wood floats on water."},
+            {"word": "flock", "pos": "n./v.", "translation": "群", "example": "A flock of birds flew overhead."},
+            {"word": "flood", "pos": "n./v.", "translation": "洪水", "example": "The heavy rain caused a major flood in the area."},
+            {"word": "flour", "pos": "n.", "translation": "麵粉", "example": "You need flour and eggs to bake a cake."},
+            {"word": "flute", "pos": "n.", "translation": "長笛", "example": "She has been playing the flute since she was ten."},
+            {"word": "foggy", "pos": "adj.", "translation": "有霧的", "example": "It was so foggy that I could hardly see the road."},
+            {"word": "fold", "pos": "v.", "translation": "摺疊", "example": "Please help me fold the laundry."},
+            {"word": "follower", "pos": "n.", "translation": "追隨者", "example": "The celebrity has millions of followers on Instagram."},
+            {"word": "fond", "pos": "adj.", "translation": "喜愛的", "example": "I am very fond of Italian food."},
+            {"word": "forever", "pos": "adv.", "translation": "永遠", "example": "I will love you forever."},
+            {"word": "fortune", "pos": "n.", "translation": "財富/運氣", "example": "He made a fortune in the stock market."},
+            {"word": "fountain", "pos": "n.", "translation": "噴泉", "example": "The children were playing by the fountain in the park."},
+            {"word": "frank", "pos": "adj.", "translation": "坦白的", "example": "To be frank, I don't think this is a good idea."},
+            {"word": "freeze", "pos": "v.", "translation": "結冰/冷凍", "example": "Water freezes at zero degrees Celsius."},
+            {"word": "freezer", "pos": "n.", "translation": "冷凍庫", "example": "Put the ice cream back in the freezer."},
+            {"word": "frequent", "pos": "adj.", "translation": "頻繁的", "example": "Earthquakes are frequent in this region."},
+            {"word": "fright", "pos": "n.", "translation": "驚嚇", "example": "The loud noise gave me a real fright."},
+            {"word": "frighten", "pos": "v.", "translation": "使驚嚇", "example": "The horror movie really frightened the children."},
+            {"word": "fuel", "pos": "n./v.", "translation": "燃料", "example": "We need to stop for fuel before the tank is empty."},
+            {"word": "fund", "pos": "n./v.", "translation": "資金/基金", "example": "The project is funded by a government grant."},
+            {"word": "fur", "pos": "n.", "translation": "毛皮", "example": "The cat has soft, thick fur."}
+        ],
+        "G": [
+            {"word": "gallon", "pos": "n.", "translation": "加侖", "example": "A gallon is about 3.78 liters."},
+            {"word": "gamble", "pos": "v./n.", "translation": "賭博", "example": "He gambled away all his savings in the casino."},
+            {"word": "gang", "pos": "n.", "translation": "團體/幫派", "example": "The police are trying to stop the local street gang."},
+            {"word": "gap", "pos": "n.", "translation": "縫隙/差距", "example": "There is a large gap between the rich and the poor."},
+            {"word": "garage", "pos": "n.", "translation": "車庫", "example": "The car is parked in the garage."},
+            {"word": "gasoline", "pos": "n.", "translation": "汽油", "example": "The price of gasoline has gone up recently."},
+            {"word": "geography", "pos": "n.", "translation": "地理", "example": "We are studying the geography of Asia in school."},
+            {"word": "gesture", "pos": "n./v.", "translation": "手勢/姿勢", "example": "He made a friendly gesture with his hand."},
+            {"word": "glance", "pos": "v./n.", "translation": "瞥一眼", "example": "She took a quick glance at her watch."},
+            {"word": "global", "pos": "adj.", "translation": "全球的", "example": "Climate change is a global problem."},
+            {"word": "glory", "pos": "n.", "translation": "光榮", "example": "The team returned home in a blaze of glory."},
+            {"word": "glow", "pos": "v./n.", "translation": "發光/發熱", "example": "The coals were still glowing in the fireplace."},
+            {"word": "golf", "pos": "n.", "translation": "高爾夫球", "example": "My father likes to play golf on the weekends."},
+            {"word": "gossip", "pos": "n./v.", "translation": "八卦/閒言閒語", "example": "Don't listen to office gossip; it's rarely true."},
+            {"word": "governor", "pos": "n.", "translation": "州長/統治者", "example": "The governor signed the new law today."},
+            {"word": "grab", "pos": "v.", "translation": "抓住", "example": "She grabbed her umbrella and ran out the door."},
+            {"word": "graduate", "pos": "v./n.", "translation": "畢業", "example": "She graduated from college last year."},
+            {"word": "grasp", "pos": "v./n.", "translation": "抓住/理解", "example": "He struggled to grasp the complex theory."},
+            {"word": "grasshopper", "pos": "n.", "translation": "蚱蜢", "example": "A grasshopper can jump many times its own length."},
+            {"word": "grassy", "pos": "adj.", "translation": "長滿草的", "example": "They sat on a grassy bank near the river."},
+            {"word": "greedy", "pos": "adj.", "translation": "貪婪的", "example": "The greedy child wanted all the candy for himself."},
+            {"word": "greenhouse", "pos": "n.", "translation": "溫室", "example": "The tomatoes are grown in a greenhouse."},
+            {"word": "grin", "pos": "v./n.", "translation": "露齒而笑", "example": "He had a broad grin on his face."},
+            {"word": "grocery", "pos": "n.", "translation": "食品雜貨店/食品雜貨", "example": "I need to buy some groceries for the weekend."},
+            {"word": "guidance", "pos": "n.", "translation": "指導", "example": "She looked to her teacher for guidance."},
+            {"word": "gum", "pos": "n.", "translation": "口香糖/牙齦", "example": "Do you have a piece of chewing gum?"}
+        ],
+        "H": [
+            {"word": "hairdresser", "pos": "n.", "translation": "美髮師", "example": "I'm going to the hairdresser to get a haircut."},
+            {"word": "hallway", "pos": "n.", "translation": "走廊/門廳", "example": "Leave your coat in the hallway."},
+            {"word": "hammer", "pos": "n./v.", "translation": "鐵鎚", "example": "He used a hammer to drive the nail into the wood."},
+            {"word": "handful", "pos": "n.", "translation": "一把/少數", "example": "He ate a handful of nuts."},
+            {"word": "handkerchief", "pos": "n.", "translation": "手帕", "example": "He wiped his forehead with a handkerchief."},
+            {"word": "handy", "pos": "adj.", "translation": "便利的/手巧的", "example": "This tool is very handy for small repairs."},
+            {"word": "hanger", "pos": "n.", "translation": "衣架", "example": "I need some more hangers for my shirts."},
+            {"word": "harbor", "pos": "n.", "translation": "港口", "example": "Many boats are moored in the harbor."},
+            {"word": "harm", "pos": "n./v.", "translation": "傷害", "example": "The chemical can cause serious harm to the environment."},
+            {"word": "harmful", "pos": "adj.", "translation": "有害的", "example": "Smoking is harmful to your health."},
+            {"word": "harvest", "pos": "n./v.", "translation": "收穫/收割", "example": "The farmers are busy with the harvest."},
+            {"word": "hasty", "pos": "adj.", "translation": "匆忙的", "example": "I made a hasty decision that I later regretted."},
+            {"word": "hatch", "pos": "v.", "translation": "孵化", "example": "The eggs will hatch in about three weeks."},
+            {"word": "hateful", "pos": "adj.", "translation": "可恨的", "example": "It was a hateful comment that hurt her feelings."},
+            {"word": "hay", "pos": "n.", "translation": "乾草", "example": "The horses are eating hay in the field."},
+            {"word": "headline", "pos": "n.", "translation": "標題/頭條", "example": "The news made headlines all over the world."},
+            {"word": "heal", "pos": "v.", "translation": "痊癒/治癒", "example": "The wound took a long time to heal."},
+            {"word": "heap", "pos": "n.", "translation": "一堆", "example": "There was a heap of clothes on the floor."},
+            {"word": "heater", "pos": "n.", "translation": "暖氣機/加熱器", "example": "Turn on the heater; it's cold in here."},
+            {"word": "heel", "pos": "n.", "translation": "腳後跟/鞋後跟", "example": "Her shoes have very high heels."},
+            {"word": "hell", "pos": "n.", "translation": "地獄", "example": "Some people believe in heaven and hell."},
+            {"word": "helmet", "pos": "n.", "translation": "頭盔/安全帽", "example": "You must wear a helmet when riding a bicycle."},
+            {"word": "hesitate", "pos": "v.", "translation": "猶豫", "example": "Don't hesitate to ask if you need help."},
+            {"word": "hint", "pos": "n./v.", "translation": "暗示", "example": "He gave me a hint about my birthday present."},
+            {"word": "hire", "pos": "v./n.", "translation": "雇用/租用", "example": "The company is planning to hire more staff."},
+            {"word": "historian", "pos": "n.", "translation": "歷史學家", "example": "The historian wrote a book about the Civil War."},
+            {"word": "historic", "pos": "adj.", "translation": "歷史上有名的/重大的", "example": "The signing of the peace treaty was a historic event."},
+            {"word": "holder", "pos": "n.", "translation": "持有者/支撐器", "example": "He is the current world record holder."},
+            {"word": "hollow", "pos": "adj.", "translation": "中空的", "example": "The tree trunk was hollow inside."},
+            {"word": "holy", "pos": "adj.", "translation": "神聖的", "example": "Jerusalem is a holy city for many religions."},
+            {"word": "homesick", "pos": "adj.", "translation": "想家的", "example": "She felt very homesick during her first week at college."},
+            {"word": "hometown", "pos": "n.", "translation": "家鄉", "example": "He returned to his hometown after many years abroad."},
+            {"word": "honesty", "pos": "n.", "translation": "誠實", "example": "Honesty is the best policy."},
+            {"word": "honor", "pos": "n./v.", "translation": "榮譽/敬意", "example": "It is an honor to meet you."},
+            {"word": "hopeful", "pos": "adj.", "translation": "有希望的/充滿希望的", "example": "We are hopeful that the situation will improve soon."},
+            {"word": "horn", "pos": "n.", "translation": "角/喇叭", "example": "The car driver honked his horn."},
+            {"word": "horrible", "pos": "adj.", "translation": "可怕的/糟透的", "example": "The weather was absolutely horrible yesterday."},
+            {"word": "horror", "pos": "n.", "translation": "恐怖/震驚", "example": "She stared at the scene in horror."},
+            {"word": "hourly", "pos": "adj./adv.", "translation": "每小時的", "example": "The bus runs on an hourly basis."},
+            {"word": "housekeeper", "pos": "n.", "translation": "管家/負責家務者", "example": "The wealthy family employed a full-time housekeeper."},
+            {"word": "hug", "pos": "v./n.", "translation": "擁抱", "example": "They gave each other a big hug."},
+            {"word": "hum", "pos": "v./n.", "translation": "哼唱/嗡嗡聲", "example": "She was humming a tune to herself."},
+            {"word": "humid", "pos": "adj.", "translation": "潮濕的", "example": "The weather in Taiwan is very humid in summer."},
+            {"word": "humor", "pos": "n.", "translation": "幽默", "example": "He has a great sense of humor."},
+            {"word": "humorous", "pos": "adj.", "translation": "幽默的", "example": "He told a very humorous story."},
+            {"word": "hunger", "pos": "n.", "translation": "飢餓", "example": "Millions of people suffer from hunger every day."},
+            {"word": "hut", "pos": "n.", "translation": "簡陋小屋", "example": "They lived in a small wooden hut in the forest."}
+        ],
+        "I": [
+            {"word": "icy", "pos": "adj.", "translation": "冰冷的/結冰的", "example": "The roads were icy after the snowstorm."},
+            {"word": "imagination", "pos": "n.", "translation": "想像力", "example": "She has a very vivid imagination."},
+            {"word": "immediate", "pos": "adj.", "translation": "立即的", "example": "The patient needs immediate medical attention."},
+            {"word": "import", "pos": "v./n.", "translation": "進口", "example": "The country imports most of its oil."},
+            {"word": "impress", "pos": "v.", "translation": "使印象深刻", "example": "His performance really impressed the judges."},
+            {"word": "indoor", "pos": "adj.", "translation": "室內的", "example": "The hotel has an indoor swimming pool."},
+            {"word": "indoors", "pos": "adv.", "translation": "在室內", "example": "It's raining, so let's stay indoors."},
+            {"word": "industrial", "pos": "adj.", "translation": "工業的", "example": "The city has a large industrial zone."},
+            {"word": "inferior", "pos": "adj.", "translation": "較差的/下級的", "example": "This product is inferior in quality to the other one."},
+            {"word": "inform", "pos": "v.", "translation": "通知", "example": "Please inform us of any changes to your address."},
+            {"word": "information", "pos": "n.", "translation": "資訊/資料", "example": "I need more information about the flight schedule."},
+            {"word": "injury", "pos": "n.", "translation": "傷害/受傷", "example": "He suffered a serious leg injury in the accident."},
+            {"word": "inn", "pos": "n.", "translation": "小旅館/客棧", "example": "They stayed at a cozy inn in the country."},
+            {"word": "inner", "pos": "adj.", "translation": "內部的/內心的", "example": "The inner part of the fruit is soft."},
+            {"word": "innocent", "pos": "adj.", "translation": "無辜的/天真的", "example": "The court found him innocent of the crime."},
+            {"word": "inspect", "pos": "v.", "translation": "檢查", "example": "The health department inspected the restaurant kitchen."},
+            {"word": "inspector", "pos": "n.", "translation": "檢查員", "example": "The building inspector checked the safety of the house."},
+            {"word": "intelligent", "pos": "adj.", "translation": "聰明的", "example": "She is a very intelligent and hard-working student."},
+            {"word": "interrupt", "pos": "v.", "translation": "打斷/中斷", "example": "Please do not interrupt me while I am speaking."},
+            {"word": "invent", "pos": "v.", "translation": "發明", "example": "Thomas Edison invented the light bulb."},
+            {"word": "inventor", "pos": "n.", "translation": "發明家", "example": "Alexander Graham Bell was the inventor of the telephone."},
+            {"word": "investigate", "pos": "v.", "translation": "調查", "example": "The police are investigating the cause of the fire."},
+            {"word": "invitation", "pos": "n.", "translation": "邀請/邀請函", "example": "I received an invitation to their wedding."},
+            {"word": "ivory", "pos": "n.", "translation": "象牙", "example": "The trade in ivory is now illegal in many countries."}
+        ],
+        "J": [
+            {"word": "jail", "pos": "n.", "translation": "監獄", "example": "He was sent to jail for stealing a car."},
+            {"word": "jar", "pos": "n.", "translation": "罐子", "example": "She kept the cookies in a glass jar."},
+            {"word": "jaw", "pos": "n.", "translation": "下顎", "example": "He broke his jaw in the boxing match."},
+            {"word": "jazz", "pos": "n.", "translation": "爵士樂", "example": "I love listening to jazz in the evenings."},
+            {"word": "jealous", "pos": "adj.", "translation": "嫉妒的", "example": "He was jealous of his brother's success."},
+            {"word": "jeep", "pos": "n.", "translation": "吉普車", "example": "They drove a jeep across the desert."},
+            {"word": "jelly", "pos": "n.", "translation": "果凍", "example": "I like peanut butter and jelly sandwiches."},
+            {"word": "jet", "pos": "n.", "translation": "噴射機", "example": "The private jet took off from the airport."},
+            {"word": "jewel", "pos": "n.", "translation": "珠寶/寶石", "example": "The crown was decorated with precious jewels."},
+            {"word": "jewelry", "pos": "n.", "translation": "珠寶(總稱)", "example": "She wears a lot of gold jewelry."},
+            {"word": "journey", "pos": "n.", "translation": "旅程", "example": "The journey from London to Paris takes about two hours."},
+            {"word": "joyful", "pos": "adj.", "translation": "喜悅的", "example": "It was a joyful occasion for the whole family."},
+            {"word": "juicy", "pos": "adj.", "translation": "多汁的", "example": "The peach was very sweet and juicy."},
+            {"word": "jungle", "pos": "n.", "translation": "叢林", "example": "Many exotic animals live in the jungle."},
+            {"word": "junior", "pos": "adj./n.", "translation": "資淺的/年少的", "example": "He is a junior manager at the company."},
+            {"word": "junk", "pos": "n.", "translation": "廢物/垃圾", "example": "There is a lot of junk in the attic."}
+        ],
+        "K": [
+            {"word": "kangaroo", "pos": "n.", "translation": "袋鼠", "example": "Kangaroos are native to Australia."},
+            {"word": "keyboard", "pos": "n.", "translation": "鍵盤", "example": "I need a new keyboard for my computer."},
+            {"word": "kidney", "pos": "n.", "translation": "腎臟", "example": "The patient is waiting for a kidney transplant."},
+            {"word": "kilometer", "pos": "n.", "translation": "公里", "example": "The distance is about ten kilometers."},
+            {"word": "kindergarten", "pos": "n.", "translation": "幼稚園", "example": "My daughter started kindergarten this year."},
+            {"word": "kingdom", "pos": "n.", "translation": "王國", "example": "The United Kingdom consists of four countries."},
+            {"word": "kit", "pos": "n.", "translation": "套裝工具/工具箱", "example": "He bought a model airplane kit."},
+            {"word": "knight", "pos": "n.", "translation": "騎士", "example": "The knight fought bravely for his king."},
+            {"word": "knit", "pos": "v.", "translation": "編織", "example": "My grandmother knitted a sweater for me."},
+            {"word": "knot", "pos": "n.", "translation": "結", "example": "He tied a knot in the rope."},
+            {"word": "koala", "pos": "n.", "translation": "無尾熊", "example": "The koala was sleeping in the eucalyptus tree."}
+        ],
+        "L": [
+            {"word": "label", "pos": "n./v.", "translation": "標籤/貼標籤", "example": "Always read the label before taking medicine."},
+            {"word": "lace", "pos": "n.", "translation": "蕾絲/鞋帶", "example": "Her wedding dress was trimmed with lace."},
+            {"word": "ladder", "pos": "n.", "translation": "梯子", "example": "He used a ladder to reach the top shelf."},
+            {"word": "lately", "pos": "adv.", "translation": "最近", "example": "I haven't seen much of him lately."},
+            {"word": "laughter", "pos": "n.", "translation": "笑聲", "example": "The room was filled with laughter."},
+            {"word": "laundry", "pos": "n.", "translation": "待洗衣物/洗衣店", "example": "I have to do my laundry this weekend."},
+            {"word": "lawn", "pos": "n.", "translation": "草坪", "example": "He spent the morning mowing the lawn."},
+            {"word": "leak", "pos": "v./n.", "translation": "漏/滲漏", "example": "The roof is leaking water."},
+            {"word": "leap", "pos": "v./n.", "translation": "跳躍", "example": "The cat leaped onto the table."},
+            {"word": "learning", "pos": "n.", "translation": "學習/學問", "example": "The university is a center of learning."},
+            {"word": "leather", "pos": "n.", "translation": "皮革", "example": "These shoes are made of genuine leather."},
+            {"word": "leisure", "pos": "n.", "translation": "空閒/悠閒", "example": "What do you like to do in your leisure time?"},
+            {"word": "lemonade", "pos": "n.", "translation": "檸檬水", "example": "There's nothing better than cold lemonade on a hot day."},
+            {"word": "leopard", "pos": "n.", "translation": "豹", "example": "The leopard has beautiful black spots."},
+            {"word": "lettuce", "pos": "n.", "translation": "生菜/萵苣", "example": "I'd like a chicken sandwich with extra lettuce."},
+            {"word": "liberty", "pos": "n.", "translation": "自由", "example": "The Statue of Liberty is a symbol of freedom."},
+            {"word": "lick", "pos": "v.", "translation": "舔", "example": "The dog licked my hand."},
+            {"word": "lifetime", "pos": "n.", "translation": "一生", "example": "He has lived in this city for his entire lifetime."},
+            {"word": "lighthouse", "pos": "n.", "translation": "燈塔", "example": "The lighthouse guides ships safely into the harbor."},
+            {"word": "lightning", "pos": "n.", "translation": "閃電", "example": "The lightning struck a tree during the storm."},
+            {"word": "lily", "pos": "n.", "translation": "百合花", "example": "The garden was full of white lilies."},
+            {"word": "limb", "pos": "n.", "translation": "肢/臂/腿", "example": "He broke a limb when he fell from the tree."},
+            {"word": "litter", "pos": "n./v.", "translation": "垃圾/亂丟垃圾", "example": "People who drop litter in the park should be fined."},
+            {"word": "lively", "pos": "adj.", "translation": "活潑的/熱鬧的", "example": "The party was very lively with lots of music."},
+            {"word": "loaf", "pos": "n.", "translation": "一條(麵包)", "example": "Can you buy a loaf of bread from the bakery?"},
+            {"word": "lobby", "pos": "n.", "translation": "大廳", "example": "I'll meet you in the hotel lobby at 8 PM."},
+            {"word": "locate", "pos": "v.", "translation": "找出位置/座落於", "example": "The company is trying to locate its new office in the city center."},
+            {"word": "location", "pos": "n.", "translation": "地點/位置", "example": "The store is in a very convenient location."},
+            {"word": "lock", "pos": "n./v.", "translation": "鎖", "example": "Don't forget to lock the door when you leave."},
+            {"word": "log", "pos": "n./v.", "translation": "原木/紀錄", "example": "They threw another log onto the fire."},
+            {"word": "lollipop", "pos": "n.", "translation": "棒棒糖", "example": "The child was sucking on a red lollipop."},
+            {"word": "loose", "pos": "adj.", "translation": "鬆的", "example": "One of my teeth is loose."},
+            {"word": "lord", "pos": "n.", "translation": "領主/勳爵/上帝", "example": "The lord lived in a large castle."},
+            {"word": "loser", "pos": "n.", "translation": "失敗者", "example": "He is a bad loser and always complains when he fails."},
+            {"word": "lover", "pos": "n.", "translation": "愛人/愛好者", "example": "He is a lover of classical music."},
+            {"word": "luggage", "pos": "n.", "translation": "行李", "example": "We carried our luggage to the train station."},
+            {"word": "lung", "pos": "n.", "translation": "肺", "example": "Smoking can cause serious damage to your lungs."}
+        ],
+        "M": [
+            {"word": "magical", "pos": "adj.", "translation": "神奇的/魔幻的", "example": "It was a magical night with a full moon."},
+            {"word": "magician", "pos": "n.", "translation": "魔術師", "example": "The magician pulled a rabbit out of his hat."},
+            {"word": "magnet", "pos": "n.", "translation": "磁鐵", "example": "I used a magnet to stick the note on the fridge."},
+            {"word": "maid", "pos": "n.", "translation": "女僕", "example": "The maid cleaned the hotel room every day."},
+            {"word": "majority", "pos": "n.", "translation": "大多數", "example": "The majority of students passed the exam."},
+            {"word": "mall", "pos": "n.", "translation": "購物中心", "example": "Let's go to the mall this afternoon."},
+            {"word": "mankind", "pos": "n.", "translation": "人類", "example": "Climate change is a threat to all of mankind."},
+            {"word": "marble", "pos": "n.", "translation": "大理石/彈珠", "example": "The floor is made of white marble."},
+            {"word": "march", "pos": "v./n.", "translation": "行進/三月", "example": "The soldiers marched through the city."},
+            {"word": "marker", "pos": "n.", "translation": "麥克筆/標記", "example": "I used a red marker to underline the important words."},
+            {"word": "marvelous", "pos": "adj.", "translation": "絕佳的/非凡的", "example": "We had a marvelous time on our vacation."},
+            {"word": "mathematical", "pos": "adj.", "translation": "數學的", "example": "He solved the complex mathematical problem easily."},
+            {"word": "mayor", "pos": "n.", "translation": "市長", "example": "The mayor is elected every four years."},
+            {"word": "meadow", "pos": "n.", "translation": "草地/牧場", "example": "The cows were grazing in the meadow."},
+            {"word": "meaningful", "pos": "adj.", "translation": "有意義的", "example": "We had a very meaningful conversation about our future."},
+            {"word": "meanwhile", "pos": "adv.", "translation": "在此同時", "example": "I'll cook dinner; meanwhile, you can set the table."},
+            {"word": "medal", "pos": "n.", "translation": "獎牌", "example": "She won a gold medal at the Olympic Games."},
+            {"word": "media", "pos": "n.", "translation": "媒體", "example": "The story was widely reported in the national media."},
+            {"word": "melon", "pos": "n.", "translation": "瓜/甜瓜", "example": "This melon is very sweet and juicy."},
+            {"word": "melt", "pos": "v.", "translation": "融化", "example": "The ice cream started to melt in the sun."},
+            {"word": "mend", "pos": "v.", "translation": "修理/縫補", "example": "Can you mend this hole in my shirt?"},
+            {"word": "mental", "pos": "adj.", "translation": "心理的/精神的", "example": "Exercise is good for both physical and mental health."},
+            {"word": "merry", "pos": "adj.", "translation": "快樂的", "example": "We wish you a Merry Christmas!"},
+            {"word": "mess", "pos": "n./v.", "translation": "雜亂/弄亂", "example": "The kids left a huge mess in the living room."},
+            {"word": "microphone", "pos": "n.", "translation": "麥克風", "example": "The speaker used a microphone so everyone could hear him."},
+            {"word": "microwave", "pos": "n./v.", "translation": "微波爐/微波", "example": "I heated up the leftovers in the microwave."},
+            {"word": "mighty", "pos": "adj.", "translation": "強大的", "example": "The mighty oak tree stood in the middle of the field."},
+            {"word": "minus", "pos": "prep./n.", "translation": "減/負的", "example": "Ten minus four is six."},
+            {"word": "miracle", "pos": "n.", "translation": "奇蹟", "example": "It's a miracle that no one was hurt in the accident."},
+            {"word": "misery", "pos": "n.", "translation": "痛苦/悲慘", "example": "The war caused great misery for millions of people."},
+            {"word": "missile", "pos": "n.", "translation": "飛彈", "example": "The missile was launched from a submarine."},
+            {"word": "missing", "pos": "adj.", "translation": "失蹤的/缺失的", "example": "The police are looking for the missing child."},
+            {"word": "mission", "pos": "n.", "translation": "任務", "example": "Their mission was to help the earthquake victims."},
+            {"word": "mist", "pos": "n.", "translation": "薄霧", "example": "The mountain tops were hidden in the mist."},
+            {"word": "mob", "pos": "n.", "translation": "暴民/烏合之眾", "example": "An angry mob gathered outside the courthouse."},
+            {"word": "mobile", "pos": "adj.", "translation": "移動式的/可動的", "example": "Most people now have a mobile phone."},
+            {"word": "moist", "pos": "adj.", "translation": "潮濕的/濕潤的", "example": "The cake was delicious and moist."},
+            {"word": "moisture", "pos": "n.", "translation": "濕氣/水分", "example": "Plants absorb moisture through their roots."},
+            {"word": "monk", "pos": "n.", "translation": "僧侶/修道士", "example": "The monk spent most of his day in prayer."},
+            {"word": "monster", "pos": "n.", "translation": "怪物", "example": "The children were afraid of the monster under the bed."},
+            {"word": "monthly", "pos": "adj./adv.", "translation": "每月的", "example": "We pay our rent on a monthly basis."},
+            {"word": "moral", "pos": "adj./n.", "translation": "道德的/寓意", "example": "The story has a strong moral message."},
+            {"word": "mosquito", "pos": "n.", "translation": "蚊子", "example": "A mosquito bit me on my arm."},
+            {"word": "mostly", "pos": "adv.", "translation": "大部分/主要地", "example": "The students are mostly from Taiwan."},
+            {"word": "motel", "pos": "n.", "translation": "汽車旅館", "example": "We stayed at a cheap motel by the highway."},
+            {"word": "moth", "pos": "n.", "translation": "蛾", "example": "A moth was flying around the lamp."},
+            {"word": "motor", "pos": "n.", "translation": "馬達/引擎", "example": "The boat has a powerful electric motor."},
+            {"word": "multiply", "pos": "v.", "translation": "乘/增加", "example": "If you multiply four by five, you get twenty."},
+            {"word": "murder", "pos": "n./v.", "translation": "謀殺", "example": "The police are investigating a murder case."},
+            {"word": "muscle", "pos": "n.", "translation": "肌肉", "example": "He has been working out to build more muscle."},
+            {"word": "mushroom", "pos": "n.", "translation": "蘑菇", "example": "I like mushrooms on my pizza."},
+            {"word": "mystery", "pos": "n.", "translation": "神秘/謎", "example": "The cause of the fire remains a mystery."}
+        ],
+        "N": [
+            {"word": "naked", "pos": "adj.", "translation": "裸體的", "example": "The baby was naked after his bath."},
+            {"word": "nap", "pos": "n./v.", "translation": "小睡", "example": "The baby usually takes a nap in the afternoon."},
+            {"word": "napkin", "pos": "n.", "translation": "餐巾紙", "example": "He used a napkin to wipe his mouth."},
+            {"word": "native", "pos": "adj./n.", "translation": "本土的/土生土長的", "example": "English is not my native language."},
+            {"word": "navy", "pos": "n.", "translation": "海軍", "example": "He joined the navy after he finished school."},
+            {"word": "neat", "pos": "adj.", "translation": "整潔的", "example": "Her desk is always very neat and tidy."},
+            {"word": "necessity", "pos": "n.", "translation": "必需品/必要性", "example": "A car is a necessity if you live in the country."},
+            {"word": "necktie", "pos": "n.", "translation": "領帶", "example": "He had to wear a suit and necktie to the wedding."},
+            {"word": "neighborhood", "pos": "n.", "translation": "鄰近地區/社區", "example": "This is a very quiet and safe neighborhood."},
+            {"word": "nest", "pos": "n./v.", "translation": "巢/築巢", "example": "The bird built a nest in the tree."},
+            {"word": "nickname", "pos": "n.", "translation": "綽號", "example": "His real name is Richard, but his nickname is Dick."},
+            {"word": "normal", "pos": "adj.", "translation": "正常的", "example": "It's normal to feel nervous before an exam."},
+            {"word": "novelist", "pos": "n.", "translation": "小說家", "example": "She is a famous novelist who has written ten books."},
+            {"word": "nun", "pos": "n.", "translation": "修女", "example": "The nun spent her life helping the poor."}
+        ],
+        "O": [
+            {"word": "oak", "pos": "n.", "translation": "橡樹", "example": "There is a large oak tree in the garden."},
+            {"word": "observe", "pos": "v.", "translation": "觀察/遵守", "example": "The scientist spent years observing the behavior of chimpanzees."},
+            {"word": "occasion", "pos": "n.", "translation": "場合/時機", "example": "A wedding is a very special occasion."},
+            {"word": "odd", "pos": "adj.", "translation": "奇怪的/奇數的", "example": "He has some very odd habits."},
+            {"word": "omit", "pos": "v.", "translation": "省略/遺漏", "example": "You can omit the last chapter if you are short on time."},
+            {"word": "ongoing", "pos": "adj.", "translation": "進行中的", "example": "The police investigation is ongoing."},
+            {"word": "onion", "pos": "n.", "translation": "洋蔥", "example": "I always cry when I chop onions."},
+            {"word": "onto", "pos": "prep.", "translation": "到...之上", "example": "The cat jumped onto the roof."},
+            {"word": "operation", "pos": "n.", "translation": "手術/運作", "example": "He had an operation on his knee last week."},
+            {"word": "opportunity", "pos": "n.", "translation": "機會", "example": "Don't miss this great opportunity to travel."},
+            {"word": "opposite", "pos": "adj./prep.", "translation": "相反的/對面的", "example": "The two brothers have opposite personalities."},
+            {"word": "optimistic", "pos": "adj.", "translation": "樂觀的", "example": "He is optimistic about the future of the company."},
+            {"word": "oral", "pos": "adj.", "translation": "口頭的/口腔的", "example": "Students have to take an oral exam in French."},
+            {"word": "organic", "pos": "adj.", "translation": "有機的", "example": "We prefer to buy organic fruit and vegetables."},
+            {"word": "organize", "pos": "v.", "translation": "組織/整理", "example": "She is helping to organize the school play."},
+            {"word": "original", "pos": "adj./n.", "translation": "原先的/獨創的", "example": "The original plan was changed at the last minute."},
+            {"word": "outdoor", "pos": "adj.", "translation": "戶外的", "example": "The hotel has a beautiful outdoor pool."},
+            {"word": "outdoors", "pos": "adv.", "translation": "在戶外", "example": "Let's go outdoors and enjoy the sunshine."},
+            {"word": "outer", "pos": "adj.", "translation": "外部的", "example": "The outer layers of the skin are replaced constantly."},
+            {"word": "outline", "pos": "n./v.", "translation": "大綱/輪廓", "example": "He wrote a brief outline of his speech."},
+            {"word": "oven", "pos": "n.", "translation": "烤箱", "example": "The bread is baking in the oven."},
+            {"word": "overseas", "pos": "adj./adv.", "translation": "海外的", "example": "Many students want to study overseas."},
+            {"word": "owe", "pos": "v.", "translation": "欠/感恩", "example": "I owe him $20 for the lunch."},
+            {"word": "owl", "pos": "n.", "translation": "貓頭鷹", "example": "The owl hooted in the dark forest."},
+            {"word": "ownership", "pos": "n.", "translation": "所有權", "example": "Home ownership is becoming more expensive."},
+            {"word": "ox", "pos": "n.", "translation": "公牛", "example": "In the past, oxen were used to pull heavy carts."}
+        ],
+        "P": [
+            {"word": "pad", "pos": "n.", "translation": "墊子/便條紙簿", "example": "He wrote the number on a pad of paper."},
+            {"word": "painter", "pos": "n.", "translation": "畫家/油漆工", "example": "The painter used bright colors in his landscape."},
+            {"word": "pal", "pos": "n.", "translation": "夥伴/好友", "example": "They have been best pals since elementary school."},
+            {"word": "palace", "pos": "n.", "translation": "宮殿", "example": "The king lives in a magnificent palace."},
+            {"word": "palm", "pos": "n.", "translation": "手掌/棕櫚樹", "example": "She held the bird in the palm of her hand."},
+            {"word": "pancake", "pos": "n.", "translation": "薄煎餅", "example": "We had pancakes with syrup for breakfast."},
+            {"word": "panic", "pos": "n./v.", "translation": "恐慌", "example": "The crowd began to panic when they heard the noise."},
+            {"word": "parade", "pos": "n./v.", "translation": "遊行", "example": "There is a large parade on National Day."},
+            {"word": "paradise", "pos": "n.", "translation": "天堂", "example": "The island is a tropical paradise."},
+            {"word": "parcel", "pos": "n.", "translation": "包裹", "example": "I received a large parcel in the mail today."},
+            {"word": "parrot", "pos": "n.", "translation": "鸚鵡", "example": "The parrot can mimic human speech."},
+            {"word": "passage", "pos": "n.", "translation": "通行/通道/段落", "example": "The passage led to a hidden room."},
+            {"word": "passenger", "pos": "n.", "translation": "乘客", "example": "The plane was carrying over 200 passengers."},
+            {"word": "passion", "pos": "n.", "translation": "熱情/激情", "example": "Music is his greatest passion in life."},
+            {"word": "passport", "pos": "n.", "translation": "護照", "example": "You need a valid passport to travel abroad."},
+            {"word": "pat", "pos": "v./n.", "translation": "輕拍", "example": "He gave the dog a pat on the head."},
+            {"word": "patience", "pos": "n.", "translation": "耐心", "example": "Teaching children requires a lot of patience."},
+            {"word": "pause", "pos": "v./n.", "translation": "暫停", "example": "He paused for a moment before answering the question."},
+            {"word": "pave", "pos": "v.", "translation": "鋪設(道路)", "example": "The road was paved with cobblestones."},
+            {"word": "pavement", "pos": "n.", "translation": "人行道/鋪過的路", "example": "Don't ride your bike on the pavement."},
+            {"word": "pea", "pos": "n.", "translation": "豌豆", "example": "We had chicken and peas for dinner."},
+            {"word": "peanut", "pos": "n.", "translation": "花生", "example": "I'm allergic to peanuts."},
+            {"word": "pearl", "pos": "n.", "translation": "珍珠", "example": "She wore a necklace of real pearls."},
+            {"word": "peel", "pos": "v./n.", "translation": "剝皮/果皮", "example": "He peeled an orange for dessert."},
+            {"word": "penguin", "pos": "n.", "translation": "企鵝", "example": "Penguins are birds that cannot fly."},
+            {"word": "penny", "pos": "n.", "translation": "便士/一分幣", "example": "A penny is worth one cent."},
+            {"word": "pepper", "pos": "n.", "translation": "胡椒/甜椒", "example": "Would you like some black pepper on your salad?"},
+            {"word": "perform", "pos": "v.", "translation": "表演/執行", "example": "The band will perform live in London next month."},
+            {"word": "performance", "pos": "n.", "translation": "表演/表現", "example": "The actor gave a brilliant performance."},
+            {"word": "permission", "pos": "n.", "translation": "許可/准許", "example": "You need permission to take photos in the museum."},
+            {"word": "permit", "pos": "v./n.", "translation": "准許/許可證", "example": "The law does not permit smoking in public buildings."},
+            {"word": "persuade", "pos": "v.", "translation": "說服", "example": "I tried to persuade her to change her mind."},
+            {"word": "photographer", "pos": "n.", "translation": "攝影師", "example": "The professional photographer took some amazing shots."},
+            {"word": "pigeon", "pos": "n.", "translation": "鴿子", "example": "The park was full of pigeons."},
+            {"word": "pile", "pos": "n./v.", "translation": "一堆/堆起", "example": "He had a pile of books on his desk."},
+            {"word": "pill", "pos": "n.", "translation": "藥丸", "example": "The doctor told me to take two pills every morning."},
+            {"word": "pilot", "pos": "n.", "translation": "飛行員", "example": "The pilot safely landed the plane in the storm."},
+            {"word": "pine", "pos": "n.", "translation": "松樹", "example": "The mountains are covered with pine forests."},
+            {"word": "pineapple", "pos": "n.", "translation": "鳳梨", "example": "Pineapple is a delicious tropical fruit."},
+            {"word": "pint", "pos": "n.", "translation": "品脫", "example": "He ordered a pint of beer at the pub."},
+            {"word": "pit", "pos": "n.", "translation": "深坑/果核", "example": "The workers dug a large pit in the ground."},
+            {"word": "pitch", "pos": "n./v.", "translation": "投球/音高", "example": "He threw a perfect pitch in the final inning."},
+            {"word": "pity", "pos": "n./v.", "translation": "憐憫/遺憾", "example": "It's a pity that you can't come to the party."},
+            {"word": "plastic", "pos": "n./adj.", "translation": "塑膠/塑膠製的", "example": "We should use less plastic to protect the ocean."},
+            {"word": "playful", "pos": "adj.", "translation": "愛玩的/嬉鬧的", "example": "The puppy is very playful."},
+            {"word": "plenty", "pos": "n./adv.", "translation": "充足/豐富", "example": "We have plenty of time to catch the train."},
+            {"word": "plug", "pos": "n./v.", "translation": "插頭/插上", "example": "Is the printer's plug in the socket?"},
+            {"word": "pole", "pos": "n.", "translation": "柱/竿/極", "example": "The flag was flying at the top of the pole."},
+            {"word": "political", "pos": "adj.", "translation": "政治的", "example": "She is very interested in political news."},
+            {"word": "politician", "pos": "n.", "translation": "政治人物", "example": "The politician gave a speech to the crowd."},
+            {"word": "politics", "pos": "n.", "translation": "政治學/政治", "example": "He decided to enter politics after university."},
+            {"word": "poll", "pos": "n./v.", "translation": "民意調查", "example": "The recent poll shows that the government is unpopular."},
+            {"word": "pollute", "pos": "v.", "translation": "污染", "example": "Factories must not pollute the river."},
+            {"word": "pollution", "pos": "n.", "translation": "污染", "example": "Air pollution is a major problem in big cities."},
+            {"word": "porcelain", "pos": "n.", "translation": "瓷器", "example": "The vase is made of fine Chinese porcelain."},
+            {"word": "portion", "pos": "n.", "translation": "部分/一份(食物)", "example": "He ate a large portion of pasta for dinner."},
+            {"word": "portrait", "pos": "n.", "translation": "肖像/人像", "example": "The museum has a collection of royal portraits."},
+            {"word": "poster", "pos": "n.", "translation": "海報", "example": "I put a poster of my favorite band on the wall."},
+            {"word": "postpone", "pos": "v.", "translation": "延期", "example": "The match was postponed because of the rain."},
+            {"word": "postponement", "pos": "n.", "translation": "延期", "example": "The postponement of the meeting caused some problems."},
+            {"word": "pottery", "pos": "n.", "translation": "陶器", "example": "She is learning how to make pottery."},
+            {"word": "pour", "pos": "v.", "translation": "倒/灌/傾盆而下", "example": "Would you like me to pour you a drink?"},
+            {"word": "poverty", "pos": "n.", "translation": "貧窮", "example": "Many people in the world still live in poverty."},
+            {"word": "powder", "pos": "n.", "translation": "粉末", "example": "The drug is sold in the form of a white powder."},
+            {"word": "practical", "pos": "adj.", "translation": "實用的", "example": "I need some practical advice on how to fix my car."},
+            {"word": "precious", "pos": "adj.", "translation": "珍貴的", "example": "Diamonds are very precious stones."},
+            {"word": "preparation", "pos": "n.", "translation": "準備", "example": "The athletes are in final preparation for the race."},
+            {"word": "presence", "pos": "n.", "translation": "存在/出席", "example": "Your presence is requested at the meeting."},
+            {"word": "pretend", "pos": "v.", "translation": "假裝", "example": "The children were pretending to be pirates."},
+            {"word": "prevent", "pos": "v.", "translation": "預防/阻止", "example": "We must take action to prevent future accidents."},
+            {"word": "previous", "pos": "adj.", "translation": "先前的", "example": "Do you have any previous experience in this job?"},
+            {"word": "probable", "pos": "adj.", "translation": "可能的", "example": "It is probable that it will rain this afternoon."},
+            {"word": "process", "pos": "n./v.", "translation": "過程/處理", "example": "Learning a new language is a long process."},
+            {"word": "producer", "pos": "n.", "translation": "生產者/製作人", "example": "The film producer is looking for a new director."},
+            {"word": "product", "pos": "n.", "translation": "產品", "example": "The company launched its new product last week."},
+            {"word": "professor", "pos": "n.", "translation": "教授", "example": "He is a professor of history at the university."},
+            {"word": "profit", "pos": "n./v.", "translation": "利潤/獲益", "example": "The company made a huge profit last year."},
+            {"word": "promote", "pos": "v.", "translation": "晉升/促銷/推廣", "example": "She was promoted to manager last month."},
+            {"word": "pronounce", "pos": "v.", "translation": "發音", "example": "How do you pronounce this word?"},
+            {"word": "proof", "pos": "n.", "translation": "證明/證據", "example": "Do you have any proof of your identity?"},
+            {"word": "property", "pos": "n.", "translation": "財產/房產/特性", "example": "This land is private property."},
+            {"word": "protection", "pos": "n.", "translation": "保護", "example": "The law provides protection for workers."},
+            {"word": "pub", "pos": "n.", "translation": "酒吧", "example": "We went to the local pub for a drink."},
+            {"word": "pump", "pos": "n./v.", "translation": "幫浦/抽(水)", "example": "The fuel pump is broken."},
+            {"word": "punch", "pos": "v./n.", "translation": "用拳擊/打洞", "example": "He punched the bag with all his strength."},
+            {"word": "puppet", "pos": "n.", "translation": "傀儡/木偶", "example": "The children loved the puppet show."},
+            {"word": "pure", "pos": "adj.", "translation": "純淨的", "example": "This bottle contains pure mountain water."},
+            {"word": "purse", "pos": "n.", "translation": "錢包(女用)", "example": "She kept her money in a small leather purse."}
+        ],
+        "Q": [
+            {"word": "queer", "pos": "adj.", "translation": "古怪的", "example": "He had a queer look on his face."},
+            {"word": "quit", "pos": "v.", "translation": "停止/放棄/辭職", "example": "He decided to quit smoking for his health."},
+            {"word": "quote", "pos": "v./n.", "translation": "引用/報價", "example": "Can you give me a quote for the car repair?"}
+        ],
+        "R": [
+            {"word": "racial", "pos": "adj.", "translation": "種族的", "example": "The company does not tolerate racial discrimination."},
+            {"word": "rag", "pos": "n.", "translation": "破布", "example": "He used an old rag to clean the oil spill."},
+            {"word": "rank", "pos": "n./v.", "translation": "等級/排名", "example": "He holds the rank of captain in the army."},
+            {"word": "rate", "pos": "n./v.", "translation": "比率/速率/評價", "example": "The interest rate has gone up recently."},
+            {"word": "raw", "pos": "adj.", "translation": "生的/未加工的", "example": "I don't like eating raw fish."},
+            {"word": "ray", "pos": "n.", "translation": "光線", "example": "The morning sun's rays shone through the window."},
+            {"word": "razor", "pos": "n.", "translation": "刮鬍刀", "example": "He used a sharp razor to shave his beard."},
+            {"word": "react", "pos": "v.", "translation": "反應", "example": "How did he react when you told him the news?"},
+            {"word": "reaction", "pos": "n.", "translation": "反應", "example": "Her reaction to the gift was very positive."},
+            {"word": "reasonable", "pos": "adj.", "translation": "合理的/公道的", "example": "The price of the meal was very reasonable."},
+            {"word": "receipt", "pos": "n.", "translation": "收據", "example": "Make sure you get a receipt for your purchase."},
+            {"word": "receiver", "pos": "n.", "translation": "接收者/電話聽筒", "example": "He picked up the receiver and answered the phone."},
+            {"word": "recognize", "pos": "v.", "translation": "認出/認可", "example": "I didn't recognize her at first because she had cut her hair."},
+            {"word": "recorder", "pos": "n.", "translation": "紀錄器/直笛", "example": "The flight data recorder was found in the wreckage."},
+            {"word": "rectangle", "pos": "n.", "translation": "長方形", "example": "A soccer field is a large rectangle."},
+            {"word": "reduce", "pos": "v.", "translation": "減少/降低", "example": "The company is trying to reduce its costs."},
+            {"word": "regional", "pos": "adj.", "translation": "區域的/地方性的", "example": "The regional news is on after the national news."},
+            {"word": "regret", "pos": "v./n.", "translation": "後悔/遺憾", "example": "I deeply regret what I said to him."},
+            {"word": "relax", "pos": "v.", "translation": "放鬆", "example": "I like to relax and listen to music after work."},
+            {"word": "release", "pos": "v./n.", "translation": "釋放/發佈", "example": "The prisoner was released after ten years."},
+            {"word": "reliable", "pos": "adj.", "translation": "可靠的/可信賴的", "example": "It's hard to find a reliable car for such a low price."},
+            {"word": "relief", "pos": "n.", "translation": "寬慰/救濟", "example": "It was a great relief to hear that everyone was safe."},
+            {"word": "religious", "pos": "adj.", "translation": "宗教的/虔誠的", "example": "She comes from a very religious family."},
+            {"word": "rely", "pos": "v.", "translation": "依靠/信賴", "example": "You can always rely on him to help you."},
+            {"word": "remain", "pos": "v.", "translation": "保持/剩餘", "example": "The exact cause of the accident remains unknown."},
+            {"word": "remind", "pos": "v.", "translation": "提醒", "example": "Please remind me to call my mother tonight."},
+            {"word": "remote", "pos": "adj.", "translation": "遙遠的/偏僻的", "example": "They live in a remote mountain village."},
+            {"word": "replace", "pos": "v.", "translation": "取代/更換", "example": "We need to replace the old computer system."},
+            {"word": "replacement", "pos": "n.", "translation": "替代品", "example": "We are still looking for a replacement for the manager."},
+            {"word": "represent", "pos": "v.", "translation": "代表", "example": "The lawyer will represent him in court."},
+            {"word": "representative", "pos": "n./adj.", "translation": "代表/典型的", "example": "He is the regional representative for the company."},
+            {"word": "republic", "pos": "n.", "translation": "共和國", "example": "France is a republic."},
+            {"word": "request", "pos": "n./v.", "translation": "請求/要求", "example": "He made a formal request for more information."},
+            {"word": "reserve", "pos": "v./n.", "translation": "預訂/保留/自然保護區", "example": "I'd like to reserve a table for two for tonight."},
+            {"word": "resist", "pos": "v.", "translation": "抵抗/抗拒", "example": "It's hard to resist eating chocolate."},
+            {"word": "resource", "pos": "n.", "translation": "資源", "example": "The country is rich in natural resources."},
+            {"word": "response", "pos": "n.", "translation": "回應", "example": "I'm still waiting for a response to my email."},
+            {"word": "responsibility", "pos": "n.", "translation": "責任", "example": "It is your responsibility to finish the work on time."},
+            {"word": "restrict", "pos": "v.", "translation": "限制", "example": "The new law restricts the use of cars in the city center."},
+            {"word": "reveal", "pos": "v.", "translation": "揭露/顯露", "example": "The investigation revealed that the fire was started deliberately."},
+            {"word": "ribbon", "pos": "n.", "translation": "緞帶", "example": "She tied a blue ribbon in her hair."},
+            {"word": "rid", "pos": "v.", "translation": "擺脫/去掉", "example": "I finally got rid of my old car."},
+            {"word": "ripe", "pos": "adj.", "translation": "成熟的(水果)", "example": "These bananas are not ripe yet."},
+            {"word": "risk", "pos": "n./v.", "translation": "風險/冒險", "example": "There is a risk of fire in the building."},
+            {"word": "roar", "pos": "v./n.", "translation": "吼叫/轟鳴", "example": "We heard the lion roar in the distance."},
+            {"word": "roast", "pos": "v./adj.", "translation": "烤/烘烤的", "example": "My mother makes the best roast chicken."},
+            {"word": "rob", "pos": "v.", "translation": "搶劫", "example": "The bank was robbed by three armed men."},
+            {"word": "robbery", "pos": "n.", "translation": "搶劫案", "example": "The police are investigating a bank robbery."},
+            {"word": "robe", "pos": "n.", "translation": "長袍/浴袍", "example": "He was wearing a white silk robe."},
+            {"word": "rocket", "pos": "n./v.", "translation": "火箭", "example": "The rocket was launched into space."},
+            {"word": "romantic", "pos": "adj.", "translation": "浪漫的", "example": "They had a romantic dinner by candlelight."},
+            {"word": "rot", "pos": "v./n.", "translation": "腐爛", "example": "The wood had begun to rot because of the damp."},
+            {"word": "rotten", "pos": "adj.", "translation": "腐爛的", "example": "The smell of rotten eggs is terrible."},
+            {"word": "rough", "pos": "adj.", "translation": "粗糙的/粗略的/艱難的", "example": "The skin on his hands was rough from hard work."},
+            {"word": "roughly", "pos": "adv.", "translation": "大約/粗魯地", "example": "There were roughly 200 people at the meeting."},
+            {"word": "routine", "pos": "n./adj.", "translation": "例行公事/常規的", "example": "Exercise is part of my daily routine."},
+            {"word": "rug", "pos": "n.", "translation": "小地毯", "example": "There is a small rug in front of the fireplace."},
+            {"word": "rumor", "pos": "n.", "translation": "謠言", "example": "Don't believe everything you hear; it's just a rumor."},
+            {"word": "rush", "pos": "v./n.", "translation": "衝/匆忙", "example": "He rushed to the hospital after hearing the news."},
+            {"word": "rust", "pos": "n./v.", "translation": "鐵鏽", "example": "The old gate was covered in rust."}
+        ],
+        "S": [
+            {"word": "sack", "pos": "n.", "translation": "大袋子", "example": "The farmer filled the sacks with potatoes."},
+            {"word": "sake", "pos": "n.", "translation": "緣故/目的", "example": "For the sake of your health, you should stop smoking."},
+            {"word": "salary", "pos": "n.", "translation": "薪水", "example": "She earns a high salary at her new job."},
+            {"word": "satisfactory", "pos": "adj.", "translation": "令人滿意的", "example": "The results of the test were satisfactory."},
+            {"word": "sauce", "pos": "n.", "translation": "醬汁", "example": "I'd like some tomato sauce on my pasta."},
+            {"word": "saucer", "pos": "n.", "translation": "茶碟/杯托", "example": "She placed the cup on the saucer."},
+            {"word": "sausage", "pos": "n.", "translation": "香腸", "example": "We had grilled sausages for breakfast."},
+            {"word": "saving(s)", "pos": "n.", "translation": "儲蓄/存款", "example": "She put all her savings into the bank."},
+            {"word": "scale", "pos": "n./v.", "translation": "規模/秤/比例", "example": "The scale of the disaster was huge."},
+            {"word": "scarce", "pos": "adj.", "translation": "缺乏的/稀有的", "example": "Food was scarce during the war."},
+            {"word": "scarf", "pos": "n.", "translation": "圍巾", "example": "She wore a red wool scarf around her neck."},
+            {"word": "scary", "pos": "adj.", "translation": "可怕的", "example": "I don't like watching scary movies."},
+            {"word": "scatter", "pos": "v.", "translation": "散布/驅散", "example": "He scattered the seeds in the garden."},
+            {"word": "scholar", "pos": "n.", "translation": "學者", "example": "He is a famous scholar of ancient history."},
+            {"word": "scholarship", "pos": "n.", "translation": "獎學金", "example": "She won a scholarship to study at Harvard."},
+            {"word": "scientific", "pos": "adj.", "translation": "科學的", "example": "There is no scientific proof for this theory."},
+            {"word": "scientist", "pos": "n.", "translation": "科學家", "example": "Scientists are looking for a cure for the disease."},
+            {"word": "scissors", "pos": "n.", "translation": "剪刀", "example": "I need a pair of scissors to cut this paper."},
+            {"word": "scout", "pos": "n./v.", "translation": "童子軍/偵察", "example": "The boys joined the local scouts."},
+            {"word": "scream", "pos": "v./n.", "translation": "尖叫", "example": "The woman screamed when she saw the mouse."},
+            {"word": "screw", "pos": "n./v.", "translation": "螺絲", "example": "He used a screwdriver to tighten the screw."},
+            {"word": "scrub", "pos": "v./n.", "translation": "刷洗", "example": "She scrubbed the floor until it was clean."},
+            {"word": "seal", "pos": "n./v.", "translation": "海豹/封條", "example": "The letter was sealed with red wax."},
+            {"word": "security", "pos": "n.", "translation": "安全/保安", "example": "There is tight security at the airport."},
+            {"word": "semester", "pos": "n.", "translation": "學期", "example": "The fall semester starts in September."},
+            {"word": "senior", "pos": "adj./n.", "translation": "資深的/年長的/前輩", "example": "He is a senior officer in the company."},
+            {"word": "sensible", "pos": "adj.", "translation": "明智的/合理的", "example": "It would be sensible to take an umbrella."},
+            {"word": "separation", "pos": "n.", "translation": "分離", "example": "The separation of the two countries was a long process."},
+            {"word": "sexual", "pos": "adj.", "translation": "性的/性別的", "example": "The school offers classes on sexual education."},
+            {"word": "sexy", "pos": "adj.", "translation": "性感的", "example": "She looked very sexy in that red dress."},
+            {"word": "shadow", "pos": "n.", "translation": "影子", "example": "The tall building cast a long shadow over the park."},
+            {"word": "shallow", "pos": "adj.", "translation": "淺的", "example": "The water in the pool is quite shallow."},
+            {"word": "shampoo", "pos": "n./v.", "translation": "洗髮精", "example": "I need to buy some more shampoo."},
+            {"word": "shepherd", "pos": "n.", "translation": "牧羊人", "example": "The shepherd watched over his flock of sheep."},
+            {"word": "shiny", "pos": "adj.", "translation": "閃亮的/有光澤的", "example": "She has shiny black hair."},
+            {"word": "shorten", "pos": "v.", "translation": "縮短", "example": "I need to shorten these trousers; they are too long."},
+            {"word": "shortly", "pos": "adv.", "translation": "不久/很快", "example": "The manager will be with you shortly."},
+            {"word": "shovel", "pos": "n./v.", "translation": "鏟子", "example": "He used a shovel to clear the snow from the driveway."},
+            {"word": "shrimp", "pos": "n.", "translation": "蝦子", "example": "I ordered fried shrimp for dinner."},
+            {"word": "shrink", "pos": "v.", "translation": "縮水/收縮", "example": "My wool sweater shrank in the wash."},
+            {"word": "sigh", "pos": "v./n.", "translation": "嘆氣", "example": "She sighed with relief when she heard the news."},
+            {"word": "signal", "pos": "n./v.", "translation": "信號", "example": "The red light is a signal to stop."},
+            {"word": "significant", "pos": "adj.", "translation": "顯著的/重要的", "example": "There has been a significant increase in sales."},
+            {"word": "silk", "pos": "n.", "translation": "絲綢", "example": "Her dress is made of pure silk."},
+            {"word": "similarity", "pos": "n.", "translation": "相似之處", "example": "There is a strong similarity between the two brothers."},
+            {"word": "sin", "pos": "n./v.", "translation": "罪(宗教)", "example": "In many religions, lying is considered a sin."},
+            {"word": "sincere", "pos": "adj.", "translation": "誠摯的", "example": "Please accept my sincere apologies."},
+            {"word": "sink", "pos": "v./n.", "translation": "下沉/洗手槽", "example": "The boat began to sink after hitting the rock."},
+            {"word": "sip", "pos": "v./n.", "translation": "啜飲", "example": "She took a sip of her coffee."},
+            {"word": "situation", "pos": "n.", "translation": "情況/情境", "example": "The situation is becoming more complicated."},
+            {"word": "skate", "pos": "v./n.", "translation": "溜冰", "example": "We went ice skating on the frozen lake."},
+            {"word": "ski", "pos": "v./n.", "translation": "滑雪", "example": "They go skiing in the Alps every winter."},
+            {"word": "skillful", "pos": "adj.", "translation": "熟練的/有技巧的", "example": "He is a very skillful driver."},
+            {"word": "skinny", "pos": "adj.", "translation": "極瘦的", "example": "He used to be very skinny when he was a child."},
+            {"word": "skip", "pos": "v.", "translation": "略過/蹦跳", "example": "I decided to skip breakfast because I was late."},
+            {"word": "slave", "pos": "n.", "translation": "奴隸", "example": "The slaves were forced to work in the fields."},
+            {"word": "sleeve", "pos": "n.", "translation": "袖子", "example": "He rolled up his sleeves and started working."},
+            {"word": "slender", "pos": "adj.", "translation": "苗條的/修長的", "example": "She has a slender figure."},
+            {"word": "slice", "pos": "n./v.", "translation": "薄片/切片", "example": "Would you like a slice of cake?"},
+            {"word": "slippery", "pos": "adj.", "translation": "滑的", "example": "The roads are slippery when they are wet."},
+            {"word": "slope", "pos": "n./v.", "translation": "斜坡", "example": "The house is built on a steep slope."},
+            {"word": "snap", "pos": "v./n.", "translation": "突然折斷/拍照", "example": "He snapped the dry branch in two."},
+            {"word": "solid", "pos": "adj./n.", "translation": "固體的/堅固的", "example": "Ice is water in its solid state."},
+            {"word": "someday", "pos": "adv.", "translation": "將來某天", "example": "I hope to visit Japan someday."},
+            {"word": "somehow", "pos": "adv.", "translation": "以某種方式/不知怎麼地", "example": "I'll find a way to do it somehow."},
+            {"word": "sometime", "pos": "adv.", "translation": "某個時候", "example": "Let's meet for lunch sometime next week."},
+            {"word": "sorrow", "pos": "n.", "translation": "悲傷", "example": "She felt deep sorrow at the death of her friend."},
+            {"word": "spaghetti", "pos": "n.", "translation": "義大利麵", "example": "I'd like spaghetti with meat sauce."},
+            {"word": "specific", "pos": "adj.", "translation": "特定的/具體的", "example": "Can you be more specific about your plans?"},
+            {"word": "spice", "pos": "n.", "translation": "香料/調味品", "example": "She added some spices to the soup."},
+            {"word": "spill", "pos": "v./n.", "translation": "溢出/灑出", "example": "I accidentally spilled my drink on the table."},
+            {"word": "spin", "pos": "v./n.", "translation": "旋轉", "example": "The earth spins on its axis."},
+            {"word": "spinach", "pos": "n.", "translation": "菠菜", "example": "Spinach is rich in iron."},
+            {"word": "spit", "pos": "v./n.", "translation": "吐(口水)", "example": "He spat on the ground in anger."},
+            {"word": "spite", "pos": "n.", "translation": "惡意/儘管", "example": "They went out in spite of the rain."},
+            {"word": "splash", "pos": "v./n.", "translation": "濺/潑", "example": "The children were splashing around in the pool."},
+            {"word": "spoil", "pos": "v.", "translation": "破壞/溺愛/腐壞", "example": "The rain spoiled our picnic."},
+            {"word": "spray", "pos": "v./n.", "translation": "噴灑", "example": "He sprayed some perfume on his wrist."},
+            {"word": "spy", "pos": "n./v.", "translation": "間諜/暗中監視", "example": "He was accused of being a spy."},
+            {"word": "squeeze", "pos": "v./n.", "translation": "擠/壓", "example": "She squeezed some lemon juice into the tea."},
+            {"word": "squirrel", "pos": "n.", "translation": "松鼠", "example": "I saw a squirrel climbing the tree."},
+            {"word": "stable", "pos": "adj./n.", "translation": "穩定的/馬廄", "example": "The patient's condition is now stable."},
+            {"word": "stadium", "pos": "n.", "translation": "體育場", "example": "The stadium was packed with football fans."},
+            {"word": "staff", "pos": "n.", "translation": "全體工作人員", "example": "The hotel staff were very helpful."},
+            {"word": "stale", "pos": "adj.", "translation": "不新鮮的/陳腐的", "example": "The bread has gone stale."},
+            {"word": "stare", "pos": "v./n.", "translation": "凝視", "example": "Don't stare at people; it's rude."},
+            {"word": "starve", "pos": "v.", "translation": "挨餓/餓死", "example": "They were starving after their long hike."},
+            {"word": "statue", "pos": "n.", "translation": "雕像", "example": "There is a large statue in the city square."},
+            {"word": "steady", "pos": "adj.", "translation": "穩定的/平穩的", "example": "He has a steady job and a good income."},
+            {"word": "steal", "pos": "v.", "translation": "偷竊", "example": "Someone stole my bike last night."},
+            {"word": "steam", "pos": "n./v.", "translation": "蒸氣/蒸", "example": "Steam was rising from the hot kettle."},
+            {"word": "steep", "pos": "adj.", "translation": "陡峭的", "example": "The path up the mountain is very steep."},
+            {"word": "sticky", "pos": "adj.", "translation": "黏的", "example": "My fingers are sticky from the candy."},
+            {"word": "stiff", "pos": "adj.", "translation": "僵硬的", "example": "His muscles felt stiff after the long run."},
+            {"word": "sting", "pos": "v./n.", "translation": "刺/螫", "example": "A bee stung him on the arm."},
+            {"word": "stir", "pos": "v./n.", "translation": "攪拌", "example": "Stir the soup until it's hot."},
+            {"word": "stitch", "pos": "n./v.", "translation": "縫線/一針", "example": "The wound needed ten stitches."},
+            {"word": "stomach", "pos": "n.", "translation": "胃/肚子", "example": "He had a pain in his stomach."},
+            {"word": "stool", "pos": "n.", "translation": "凳子", "example": "He sat on a high stool at the bar."},
+            {"word": "stormy", "pos": "adj.", "translation": "暴風雨的", "example": "The weather was very stormy last night."},
+            {"word": "stove", "pos": "n.", "translation": "爐子", "example": "Put the kettle on the stove."},
+            {"word": "strategy", "pos": "n.", "translation": "策略", "example": "The company needs a new marketing strategy."},
+            {"word": "straw", "pos": "n.", "translation": "稻草/吸管", "example": "Can I have a straw for my drink?"},
+            {"word": "strength", "pos": "n.", "translation": "力量/長處", "example": "She doesn't have the strength to lift the box."},
+            {"word": "strip", "pos": "n./v.", "translation": "長條/剝去", "example": "He cut the paper into thin strips."},
+            {"word": "structure", "pos": "n.", "translation": "結構", "example": "The bridge is a very impressive structure."},
+            {"word": "stubborn", "pos": "adj.", "translation": "固執的", "example": "He is too stubborn to admit he's wrong."},
+            {"word": "studio", "pos": "n.", "translation": "工作室/錄音室", "example": "The band is in the studio recording their new album."},
+            {"word": "stuff", "pos": "n./v.", "translation": "東西/填充", "example": "There's a lot of stuff in the garage."},
+            {"word": "substance", "pos": "n.", "translation": "物質/實質", "example": "The scientists are testing the chemical substance."},
+            {"word": "subtract", "pos": "v.", "translation": "減去", "example": "If you subtract three from ten, you get seven."},
+            {"word": "suburb", "pos": "n.", "translation": "郊區", "example": "They live in a quiet suburb of London."},
+            {"word": "suck", "pos": "v.", "translation": "吸吮", "example": "The baby was sucking its thumb."},
+            {"word": "suffer", "pos": "v.", "translation": "受苦/遭受", "example": "Many people are suffering from the war."},
+            {"word": "sufficient", "pos": "adj.", "translation": "足夠的", "example": "We have sufficient evidence to prove his guilt."},
+            {"word": "suicide", "pos": "n.", "translation": "自殺", "example": "The man committed suicide after losing his job."},
+            {"word": "sum", "pos": "n.", "translation": "總和/金額", "example": "The sum of two and two is four."},
+            {"word": "summary", "pos": "n.", "translation": "摘要/總結", "example": "He gave a brief summary of the report."},
+            {"word": "summit", "pos": "n.", "translation": "山頂/高峰會", "example": "The leaders of the two countries met for a summit."},
+            {"word": "superior", "pos": "adj./n.", "translation": "優越的/上級", "example": "This computer is superior to my old one."},
+            {"word": "surround", "pos": "v.", "translation": "圍繞", "example": "The house is surrounded by trees."},
+            {"word": "survey", "pos": "n./v.", "translation": "調查", "example": "The recent survey shows that people are happy."},
+            {"word": "survivor", "pos": "n.", "translation": "生還者", "example": "There were only three survivors of the plane crash."},
+            {"word": "suspect", "pos": "v./n.", "translation": "懷疑/嫌疑犯", "example": "The police are questioning a suspect."},
+            {"word": "suspicion", "pos": "n.", "translation": "懷疑/猜疑", "example": "He was arrested on suspicion of murder."},
+            {"word": "swan", "pos": "n.", "translation": "天鵝", "example": "The swans were swimming gracefully in the lake."},
+            {"word": "swear", "pos": "v.", "translation": "發誓/咒罵", "example": "I swear that I'm telling the truth."},
+            {"word": "sweat", "pos": "v./n.", "translation": "流汗", "example": "He was sweating after the long run."},
+            {"word": "swell", "pos": "v.", "translation": "腫脹", "example": "My ankle began to swell after I twisted it."},
+            {"word": "swift", "pos": "adj.", "translation": "迅速的", "example": "The company promised a swift response to the problem."},
+            {"word": "sword", "pos": "n.", "translation": "劍", "example": "The knight drew his sword and fought."}
+        ],
+        "T": [
+            {"word": "tablet", "pos": "n.", "translation": "平板電腦/藥片", "example": "I use my tablet for reading books."},
+            {"word": "tag", "pos": "n./v.", "translation": "標籤", "example": "The price is on the tag."},
+            {"word": "tailor", "pos": "n./v.", "translation": "裁縫師/量身打造", "example": "The tailor made a suit for him."},
+            {"word": "talent", "pos": "n.", "translation": "天賦/人才", "example": "She has a great talent for music."},
+            {"word": "talkative", "pos": "adj.", "translation": "健談的/多嘴的", "example": "He is very talkative and friendly."},
+            {"word": "tame", "pos": "adj./v.", "translation": "馴服的/馴化", "example": "The animal is quite tame and won't hurt you."},
+            {"word": "tangerine", "pos": "n.", "translation": "橘子", "example": "Tangerines are smaller and sweeter than oranges."},
+            {"word": "tank", "pos": "n.", "translation": "坦克/槽/水箱", "example": "The fish is in a small glass tank."},
+            {"word": "tap", "pos": "v./n.", "translation": "輕拍/水龍頭", "example": "He tapped me on the shoulder."},
+            {"word": "tasty", "pos": "adj.", "translation": "美味的", "example": "This soup is very tasty."},
+            {"word": "tease", "pos": "v.", "translation": "取笑/揶揄", "example": "Don't tease your little brother."},
+            {"word": "technical", "pos": "adj.", "translation": "技術性的/專門的", "example": "The book is too technical for most readers."},
+            {"word": "technique", "pos": "n.", "translation": "技術/技巧", "example": "He is learning a new technique for painting."},
+            {"word": "teenage", "pos": "adj.", "translation": "青少年的", "example": "She is in her teenage years."},
+            {"word": "temper", "pos": "n.", "translation": "脾氣/情緒", "example": "He has a very short temper."},
+            {"word": "temporary", "pos": "adj.", "translation": "暫時的", "example": "This is only a temporary solution."},
+            {"word": "tend", "pos": "v.", "translation": "傾向於/照顧", "example": "Prices tend to go up over time."},
+            {"word": "tender", "pos": "adj.", "translation": "溫柔的/軟嫩的", "example": "The steak was very tender and delicious."},
+            {"word": "tent", "pos": "n.", "translation": "帳篷", "example": "We slept in a tent during our camping trip."},
+            {"word": "terrific", "pos": "adj.", "translation": "極好的", "example": "That's terrific news!"},
+            {"word": "territory", "pos": "n.", "translation": "領土/領域", "example": "The animal is protecting its territory."},
+            {"word": "thankful", "pos": "adj.", "translation": "感激的", "example": "I'm very thankful for your help."},
+            {"word": "theory", "pos": "n.", "translation": "理論", "example": "Einstein's theory of relativity is famous."},
+            {"word": "thirst", "pos": "n.", "translation": "口渴/渴望", "example": "He drank a large glass of water to quench his thirst."},
+            {"word": "thread", "pos": "n./v.", "translation": "線", "example": "I need some blue thread to fix this shirt."},
+            {"word": "threat", "pos": "n.", "translation": "威脅", "example": "Climate change is a threat to the planet."},
+            {"word": "threaten", "pos": "v.", "translation": "威脅", "example": "The storm threatened to destroy the crops."},
+            {"word": "thumb", "pos": "n.", "translation": "拇指", "example": "He gave us a thumbs-up sign."},
+            {"word": "tide", "pos": "n.", "translation": "潮汐/趨勢", "example": "The tide is coming in."},
+            {"word": "tight", "pos": "adj./adv.", "translation": "緊的/密封的", "example": "The shoes are a bit too tight for me."},
+            {"word": "tighten", "pos": "v.", "translation": "變緊/收緊", "example": "He tightened the screws on the chair."},
+            {"word": "timber", "pos": "n.", "translation": "木材", "example": "The house is built of timber."},
+            {"word": "tobacco", "pos": "n.", "translation": "菸草", "example": "Tobacco is used to make cigarettes."},
+            {"word": "ton", "pos": "n.", "translation": "噸", "example": "The elephant weighs several tons."},
+            {"word": "toss", "pos": "v./n.", "translation": "扔/擲", "example": "Let's toss a coin to decide."},
+            {"word": "tough", "pos": "adj.", "translation": "強韌的/困難的/艱苦的", "example": "The exam was really tough."},
+            {"word": "tourism", "pos": "n.", "translation": "觀光業", "example": "Tourism is a major industry in this country."},
+            {"word": "tourist", "pos": "n.", "translation": "觀光客", "example": "The city is full of tourists in the summer."},
+            {"word": "tow", "pos": "v./n.", "translation": "拖/拉/牽引", "example": "The broken car was towed away."},
+            {"word": "tower", "pos": "n./v.", "translation": "塔", "example": "The Eiffel Tower is in Paris."},
+            {"word": "trace", "pos": "v./n.", "translation": "追蹤/痕跡", "example": "The police are trying to trace the missing child."},
+            {"word": "trader", "pos": "n.", "translation": "商人", "example": "He is a stock market trader."},
+            {"word": "trail", "pos": "n./v.", "translation": "小徑/蹤跡", "example": "We followed the trail through the forest."},
+            {"word": "transport", "pos": "n./v.", "translation": "運輸", "example": "Public transport is very good in this city."},
+            {"word": "traveler", "pos": "n.", "translation": "旅行者", "example": "She is an experienced world traveler."},
+            {"word": "tray", "pos": "n.", "translation": "托盤", "example": "The waiter carried the drinks on a tray."},
+            {"word": "trend", "pos": "n.", "translation": "趨勢/流行", "example": "There's a trend towards healthier eating."},
+            {"word": "tribe", "pos": "n.", "translation": "部落", "example": "The tribe lives in the Amazon rainforest."},
+            {"word": "tricky", "pos": "adj.", "translation": "狡猾的/棘手的", "example": "It was a tricky question to answer."},
+            {"word": "troop", "pos": "n.", "translation": "軍隊", "example": "The troops were sent to the border."},
+            {"word": "tropical", "pos": "adj.", "translation": "熱帶的", "example": "Taiwan has a tropical climate."},
+            {"word": "trumpet", "pos": "n.", "translation": "喇叭/小號", "example": "He plays the trumpet in the school band."},
+            {"word": "trunk", "pos": "n.", "translation": "象鼻/樹幹/後車廂/大皮箱", "example": "The elephant used its trunk to pick up the food."},
+            {"word": "truthful", "pos": "adj.", "translation": "誠實的", "example": "He is a very truthful person."},
+            {"word": "tub", "pos": "n.", "translation": "盆/桶/浴缸", "example": "She sat in the tub and relaxed."},
+            {"word": "tug", "pos": "v./n.", "translation": "用力拉", "example": "The child tugged on his mother's sleeve."},
+            {"word": "tune", "pos": "n./v.", "translation": "曲調/和諧/調音", "example": "I'm hummed a little tune to myself."},
+            {"word": "tunnel", "pos": "n.", "translation": "隧道", "example": "The train went through a long tunnel."},
+            {"word": "tutor", "pos": "n./v.", "translation": "導師/家教", "example": "He has a private tutor for math."},
+            {"word": "twin", "pos": "n./adj.", "translation": "雙胞胎之一", "example": "They are twin brothers."},
+            {"word": "twist", "pos": "v./n.", "translation": "扭轉/纏繞/扭傷", "example": "He twisted his ankle during the game."}
+        ],
+        "U": [
+            {"word": "underlying", "pos": "adj.", "translation": "潛在的/基礎的", "example": "The underlying cause of the problem is still unknown."},
+            {"word": "underwear", "pos": "n.", "translation": "內衣", "example": "He bought some new cotton underwear."},
+            {"word": "union", "pos": "n.", "translation": "工會/結合", "example": "The workers joined the local labor union."},
+            {"word": "unique", "pos": "adj.", "translation": "獨特的", "example": "Every snowflake is unique."},
+            {"word": "unite", "pos": "v.", "translation": "團結/統一", "example": "The people united to fight against the enemy."},
+            {"word": "unity", "pos": "n.", "translation": "團結/一致", "example": "European unity is a long-term goal."},
+            {"word": "urban", "pos": "adj.", "translation": "都市的", "example": "Urban planning is very important in large cities."}
+        ],
+        "V": [
+            {"word": "vacant", "pos": "adj.", "translation": "空缺的", "example": "The room is vacant and ready for new guests."},
+            {"word": "van", "pos": "n.", "translation": "廂型車", "example": "He used a van to move his furniture."},
+            {"word": "vanish", "pos": "v.", "translation": "消失", "example": "The cat vanished as soon as I opened the door."},
+            {"word": "variety", "pos": "n.", "translation": "多樣化/種類", "example": "This shop sells a wide variety of fresh fruit."},
+            {"word": "various", "pos": "adj.", "translation": "各式各樣的", "example": "We discussed various topics at the meeting."},
+            {"word": "vary", "pos": "v.", "translation": "變化/不同", "example": "The price of vegetables varies according to the season."},
+            {"word": "vase", "pos": "n.", "translation": "花瓶", "example": "She put the flowers in a glass vase."},
+            {"word": "vehicle", "pos": "n.", "translation": "車輛/交通工具", "example": "Which vehicle are you going to use for the trip?"},
+            {"word": "verse", "pos": "n.", "translation": "詩句", "example": "The song has three verses and a chorus."},
+            {"word": "vest", "pos": "n.", "translation": "背心", "example": "He wore a bulletproof vest for protection."},
+            {"word": "victim", "pos": "n.", "translation": "受害者", "example": "The victims of the disaster need our help."},
+            {"word": "violence", "pos": "n.", "translation": "暴力", "example": "Violence is never the answer to a problem."},
+            {"word": "violent", "pos": "adj.", "translation": "暴力的", "example": "The movie was very violent and not suitable for kids."},
+            {"word": "visible", "pos": "adj.", "translation": "可見的", "example": "The stars were visible in the night sky."},
+            {"word": "vision", "pos": "n.", "translation": "視力/遠見", "example": "The new manager has a clear vision for the company."},
+            {"word": "vitamin", "pos": "n.", "translation": "維他命", "example": "Fruit and vegetables are full of vitamins."},
+            {"word": "vivid", "pos": "adj.", "translation": "生動的/鮮艷的", "example": "She gave a vivid description of her trip."},
+            {"word": "vocabulary", "pos": "n.", "translation": "詞彙", "example": "Reading helps you to expand your vocabulary."},
+            {"word": "volleyball", "pos": "n.", "translation": "排球", "example": "We played volleyball on the beach."},
+            {"word": "volume", "pos": "n.", "translation": "體積/音量/冊", "example": "Please turn down the volume of the TV."},
+            {"word": "voter", "pos": "n.", "translation": "選民", "example": "The voters will decide the outcome of the election."}
+        ],
+        "W": [
+            {"word": "wage", "pos": "n.", "translation": "工資", "example": "The minimum wage has been increased recently."},
+            {"word": "wagon", "pos": "n.", "translation": "四輪馬車/貨運車", "example": "In the past, people traveled in horse-drawn wagons."},
+            {"word": "wander", "pos": "v.", "translation": "漫遊/閒逛", "example": "They spent the afternoon wandering through the streets."},
+            {"word": "warmth", "pos": "n.", "translation": "溫暖", "example": "I can feel the warmth of the sun on my face."},
+            {"word": "warn", "pos": "v.", "translation": "警告", "example": "He warned me not to walk alone at night."},
+            {"word": "wax", "pos": "n./v.", "translation": "蠟/打蠟", "example": "The floor was polished with wax."},
+            {"word": "weaken", "pos": "v.", "translation": "變弱", "example": "The storm began to weaken as it moved inland."},
+            {"word": "wealthy", "pos": "adj.", "translation": "富有的", "example": "He comes from a very wealthy family."},
+            {"word": "weapon", "pos": "n.", "translation": "武器", "example": "The police are looking for the murder weapon."},
+            {"word": "weave", "pos": "v.", "translation": "編織", "example": "She is learning how to weave a basket."},
+            {"word": "wed", "pos": "v.", "translation": "結婚", "example": "They were wed in a small ceremony last year."},
+            {"word": "weed", "pos": "n./v.", "translation": "雜草/除草", "example": "The garden is full of weeds."},
+            {"word": "weekly", "pos": "adj./adv.", "translation": "每週的", "example": "The magazine is published on a weekly basis."},
+            {"word": "weep", "pos": "v.", "translation": "哭泣", "example": "She began to weep after hearing the bad news."},
+            {"word": "wheat", "pos": "n.", "translation": "小麥", "example": "Wheat is used to make flour for bread."},
+            {"word": "whip", "pos": "n./v.", "translation": "鞭子/鞭打", "example": "The rider used a whip to make the horse go faster."},
+            {"word": "whistle", "pos": "v./n.", "translation": "吹口哨/哨子", "example": "The referee blew his whistle to end the game."},
+            {"word": "wicked", "pos": "adj.", "translation": "邪惡的", "example": "He played a wicked trick on his friend."},
+            {"word": "widen", "pos": "v.", "translation": "變寬", "example": "The road was widened to accommodate more traffic."},
+            {"word": "wipe", "pos": "v.", "translation": "擦拭", "example": "Please wipe the table with a damp cloth."},
+            {"word": "wisdom", "pos": "n.", "translation": "智慧", "example": "The old man was known for his great wisdom."},
+            {"word": "wrap", "pos": "v./n.", "translation": "包裹/包裝", "example": "I need to wrap this gift for her birthday."},
+            {"word": "wrist", "pos": "n.", "translation": "手腕", "example": "He hurt his wrist while playing tennis."}
+        ],
+        "Y": [
+            {"word": "yearly", "pos": "adj./adv.", "translation": "每年的", "example": "The company produces a yearly report."},
+            {"word": "yell", "pos": "v./n.", "translation": "吼叫", "example": "Don't yell at me; I'm standing right here."},
+            {"word": "yolk", "pos": "n.", "translation": "蛋黃", "example": "I like my egg yolks a bit runny."},
+            {"word": "youngster", "pos": "n.", "translation": "年輕人", "example": "The local community center offers many programs for youngsters."}
+        ],
+        "Z": [
+            {"word": "zipper", "pos": "n.", "translation": "拉鍊", "example": "The zipper on my jacket is stuck."},
+            {"word": "zone", "pos": "n.", "translation": "區域/地帶", "example": "This is a smoke-free zone."}
+        ]
+        };
+
+    let fullList = [];
+    let waitingQueue = []; 
+    let cycleCount = 1;
+    let notebook = JSON.parse(localStorage.getItem('vocab_note')) || [];
+    let isReviewMode = false;
+    let isChecked = false;
+    let currentWord = null;
+
+    function init() {
+        // 1. 攤平資料
+        Object.values(vocabData).forEach(group => fullList.push(...group));
+        
+        // 2. 嘗試從 LocalStorage 回復進度
+        const savedQueue = localStorage.getItem('waiting_queue');
+        const savedCycle = localStorage.getItem('cycle_count');
+        
+        if (savedQueue && savedQueue !== "[]") {
+            waitingQueue = JSON.parse(savedQueue);
+            cycleCount = parseInt(savedCycle) || 1;
+        } else {
+            startNewCycle();
+        }
+
+        updateNotebookUI();
+        nextQuestion();
+    }
+
+    function startNewCycle() {
+        waitingQueue = [...fullList].sort(() => Math.random() - 0.5);
+        localStorage.setItem('waiting_queue', JSON.stringify(waitingQueue));
+        localStorage.setItem('cycle_count', cycleCount);
+    }
+
+    function switchMode(mode) {
+        if (mode === 'note' && notebook.length === 0) {
+            alert("收藏本是空的");
+            return;
+        }
+        isReviewMode = (mode === 'note');
+        document.getElementById('tab-all').classList.toggle('active', !isReviewMode);
+        document.getElementById('tab-note').classList.toggle('active', isReviewMode);
+        nextQuestion();
+    }
+
+    function nextQuestion() {
+        isChecked = false;
+        
+        if (isReviewMode) {
+            currentWord = notebook[Math.floor(Math.random() * notebook.length)];
+            document.getElementById('cycle-display').innerText = "複習模式：隨機出題";
+        } else {
+            if (waitingQueue.length === 0) {
+                cycleCount++;
+                startNewCycle();
+            }
+            // 取出下一個單字
+            currentWord = waitingQueue[waitingQueue.length - 1]; 
+            document.getElementById('cycle-display').innerText = `第 ${cycleCount} 輪循環 | 剩餘待考: ${waitingQueue.length} 字`;
+        }
+
+        document.getElementById('q-chinese').innerText = currentWord.translation;
+        document.getElementById('q-pos').innerText = currentWord.pos;
+        document.getElementById('user-input').value = '';
+        document.getElementById('user-input').disabled = false;
+        document.getElementById('feedback-area').style.display = 'none';
+        document.getElementById('action-btn').innerText = '檢查答案 (Enter)';
+        document.getElementById('user-input').focus();
+    }
+
+    function handleAction() {
+        if (!isChecked) {
+            checkAnswer();
+        } else {
+            nextQuestion();
+        }
+    }
+
+    function checkAnswer() {
+        const input = document.getElementById('user-input').value.trim().toLowerCase();
+        const correct = currentWord.word.toLowerCase();
+        const isCorrect = (input === correct);
+
+        isChecked = true;
+        
+        // 如果答對且在循環模式，從待考池移除並更新儲存
+        if (!isReviewMode) {
+            waitingQueue.pop(); 
+            localStorage.setItem('waiting_queue', JSON.stringify(waitingQueue));
+        }
+
+        // 顯示回饋
+        document.getElementById('feedback-area').style.display = 'block';
+        document.getElementById('ans-word').innerText = currentWord.word;
+        document.getElementById('ans-example').innerText = currentWord.example;
+        document.getElementById('user-input').disabled = true;
+        document.getElementById('action-btn').innerText = '下一題 (Enter)';
+
+        addHistory(currentWord.word, isCorrect);
+    }
+
+    function addHistory(word, isCorrect) {
+        const list = document.getElementById('history-list');
+        const item = document.createElement('div');
+        item.className = 'history-item';
+        item.innerHTML = `<span>${word}</span><span style="color:${isCorrect?'#333':'#bbb'}">${isCorrect?'✓':'✗'}</span>`;
+        list.prepend(item);
+    }
+
+    function toggleNote() {
+        const idx = notebook.findIndex(n => n.word === currentWord.word);
+        if (idx === -1) {
+            notebook.push(currentWord);
+        } else {
+            notebook.splice(idx, 1);
+        }
+        localStorage.setItem('vocab_note', JSON.stringify(notebook));
+        updateNotebookUI();
+    }
+
+    function updateNotebookUI() {
+        document.getElementById('note-count').innerText = notebook.length;
+    }
+
+    function speak() {
+        const msg = new SpeechSynthesisUtterance(currentWord.word);
+        msg.lang = 'en-US';
+        window.speechSynthesis.speak(msg);
+    }
+
+    function resetAll() {
+        if (confirm("確定要重置所有循環進度嗎？")) {
+            localStorage.removeItem('waiting_queue');
+            localStorage.removeItem('cycle_count');
+            location.reload();
+        }
+    }
+
+    document.getElementById('user-input').addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') handleAction();
+    });
+
+    init();
+</script>
+
+</body>
+</html>
